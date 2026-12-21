@@ -3,6 +3,19 @@
 For recruiters, hiring managers, and anyone evaluating this project. Total time:
 about a minute once the servers are up.
 
+## The wiz-bang: 1-click guided tour (recommended)
+
+1. Open the UI, and in **Ask a question** click **▶ Play the full demo (~60 sec)**.
+2. The tour narrates itself with progress dots: it seeds 244 restaurant bills,
+   asks the money question (animated bar chart), then a filtered count, then a
+   top-5 table — each answer arriving with its SQL, attempts, model, and latency.
+3. Click **Stop tour** anytime to take over manually.
+4. Finish in the **Pipeline** tab: every stage that just fired is highlighted on
+   your actual run.
+
+One main point, one golden path, payoff in under a minute — then hand over the
+keyboard. The manual script below is the same path, step by step.
+
 ## 0 · Start (30s, one time)
 
 ```bash
@@ -68,6 +81,27 @@ Expected: `400: Read-only mode: DROP not allowed`.
 
 Talking point: *"Defense in depth — the prompt forbids writes, and the code
 rejects them anyway. Prompts are not security boundaries."*
+
+## Encore · the two-table JOIN (1 min, optional)
+
+The “one more thing.” Upload `demo-data/staff.csv` and `demo-data/departments.csv`,
+then ask: **“Which department has the highest average salary?”**
+
+```sql
+SELECT d.dept_name, AVG(s.salary) AS avg_salary
+FROM staff s
+JOIN departments d ON s.dept_id = d.dept_id
+GROUP BY d.dept_name
+ORDER BY avg_salary DESC
+LIMIT 1;
+```
+
+| dept_name | avg_salary |
+|---|---|
+| Engineering | 96750.0 |
+
+Talking point: *“Schema retrieval works across tables — it found the foreign-key
+relationship from column names and sample rows, with zero configuration.”*
 
 ## Troubleshooting
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import BarChart from "./components/BarChart";
 import AttemptsTimeline from "./components/AttemptsTimeline";
 import Hero from "./components/Hero";
@@ -20,6 +20,10 @@ const EXAMPLE_QUESTIONS = [
   "Show the 5 highest total bills with day and time.",
 ];
 
+const TOUR_PAUSE_MS = 2600;
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
 function isChartable(r: AskResponse["result"]): boolean {
   if (!r || r.columns.length !== 2 || r.rows.length === 0 || r.rows.length > 20) return false;
   return r.rows.every((row) => typeof row[1] === "number");
@@ -36,6 +40,10 @@ export default function Home() {
   const [file, setFile] = useState<File | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [tourRunning, setTourRunning] = useState(false);
+  const [tourCaption, setTourCaption] = useState<string | null>(null);
+  const [tourStep, setTourStep] = useState(0);
+  const stopTour = useRef(false);
 
   const refreshTables = useCallback(async () => {
     try {
@@ -53,10 +61,9 @@ export default function Home() {
     refreshTables();
   }, [refreshTables]);
 
-  async function upload() {
-    if (!file) return;
+  async function uploadFile(f: File): Promise<boolean> {
     const fd = new FormData();
-    fd.append("file", file);
+    fd.append("file", f);
     setUploading(true);
     setNotice(null);
     try {
@@ -65,10 +72,24 @@ export default function Home() {
       if (!r.ok) throw new Error(j.detail || "Upload failed");
       await refreshTables();
       setNotice(`Loaded table "${j.table}" (${j.row_count} rows).`);
+      return true;
     } catch (e: unknown) {
       setNotice(e instanceof Error ? e.message : "Upload failed");
+      return false;
     } finally {
       setUploading(false);
+    }
+  }
+
+  async function loadSampleData(): Promise<boolean> {
+    try {
+      const r = await fetch("/tips.csv");
+      if (!r.ok) throw new Error("sample data not found");
+      const blob = await r.blob();
+      return uploadFile(new File([blob], "tips.csv", { type: "text/csv" }));
+    } catch (e: unknown) {
+      setNotice(e instanceof Error ? e.message : "Could not load sample data");
+      return false;
     }
   }
 
@@ -93,6 +114,46 @@ export default function Home() {
     }
   }
 
+  async function runTour() {
+    if (tourRunning || loading || uploading) return;
+    stopTour.current = false;
+    setTourRunning(true);
+    setTab("demo");
+    try {
+      setTourStep(1);
+      setTourCaption("Step 1 of 4 — seeding the demo: 244 restaurant bills, one click, no signup.");
+      if (!(await loadSampleData())) return;
+      await sleep(TOUR_PAUSE_MS);
+      if (stopTour.current) return;
+
+      setTourStep(2);
+      setTourCaption("Step 2 of 4 — the money question. No SQL typed — watch it write the GROUP BY itself.");
+      setQuestion(EXAMPLE_QUESTIONS[0]);
+      await ask(EXAMPLE_QUESTIONS[0]);
+      await sleep(TOUR_PAUSE_MS + 1500);
+      if (stopTour.current) return;
+
+      setTourStep(3);
+      setTourCaption("Step 3 of 4 — same trick, harder filter: how many big parties?");
+      setQuestion(EXAMPLE_QUESTIONS[1]);
+      await ask(EXAMPLE_QUESTIONS[1]);
+      await sleep(TOUR_PAUSE_MS + 1500);
+      if (stopTour.current) return;
+
+      setTourStep(4);
+      setTourCaption("Step 4 of 4 — top-N with details. Every answer ships its SQL for audit.");
+      setQuestion(EXAMPLE_QUESTIONS[2]);
+      await ask(EXAMPLE_QUESTIONS[2]);
+      await sleep(1500);
+      if (stopTour.current) return;
+
+      setTourStep(5);
+      setTourCaption("Standing ovation: zero SQL typed, three audited answers. Replay how in the Pipeline tab — or ask your own above.");
+    } finally {
+      setTourRunning(false);
+    }
+  }
+
   async function copySql() {
     if (!result?.sql) return;
     try {
@@ -105,6 +166,7 @@ export default function Home() {
   }
 
   const chartable = isChartable(result?.result ?? null);
+  const busy = loading || uploading || tourRunning;
 
   return (
     <main style={page}>
@@ -134,11 +196,7 @@ export default function Home() {
       {tab === "demo" && (
         <div key="demo">
           <section className="fade-up lift" style={card} aria-label="Upload CSV">
-            <h2 style={h2}>Upload a CSV</h2>
-            <p style={hint}>
-              New here? Use <code>demo-data/tips.csv</code> (244 restaurant bills) — it pairs
-              with the example questions.
-            </p>
+            <h2 style={h2}>Upload a CSV — or skip it, the sample is built in</h2>
             <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
               <input
                 type="file"
@@ -146,8 +204,11 @@ export default function Home() {
                 aria-label="CSV file to upload"
                 onChange={(e) => setFile(e.target.files?.[0] || null)}
               />
-              <button onClick={upload} disabled={!file || uploading} style={btnPrimarySm}>
+              <button onClick={() => file && uploadFile(file)} disabled={!file || uploading} style={btnPrimarySm}>
                 {uploading ? "Uploading…" : "Upload"}
+              </button>
+              <button onClick={loadSampleData} disabled={busy} style={btnGhost}>
+                Load sample data (1 click)
               </button>
             </div>
             <div style={{ marginTop: 12, ...hint }}>
@@ -160,7 +221,28 @@ export default function Home() {
           </section>
 
           <section className="fade-up lift" style={{ ...card, animationDelay: "80ms" }} aria-label="Ask a question">
-            <h2 style={h2}>Ask a question</h2>
+            <h2 style={h2}>Ask a question — or play the whole show</h2>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+              {tourRunning ? (
+                <button onClick={() => { stopTour.current = true; }} style={btnStop}>
+                  Stop tour
+                </button>
+              ) : (
+                <button onClick={runTour} disabled={busy} style={btnTour} title="Auto-plays the 4-step golden path">
+                  ▶ Play the full demo (~60 sec)
+                </button>
+              )}
+            </div>
+            {(tourRunning || tourCaption) && (
+              <div style={tourBox} aria-live="polite">
+                <div style={dots}>
+                  {[1, 2, 3, 4].map((n) => (
+                    <span key={n} style={{ ...dot, background: tourStep >= n ? "var(--accent)" : "#2a3350" }} />
+                  ))}
+                </div>
+                <p style={{ ...hint, margin: "8px 0 0", color: "var(--text)" }}>{tourCaption}</p>
+              </div>
+            )}
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
               {EXAMPLE_QUESTIONS.map((q) => (
                 <button
@@ -169,7 +251,7 @@ export default function Home() {
                     setQuestion(q);
                     ask(q);
                   }}
-                  disabled={loading}
+                  disabled={busy}
                   className="chip-btn"
                   style={chip}
                   title="Click to run this example"
@@ -185,7 +267,7 @@ export default function Home() {
               aria-label="Your question in plain English"
               style={textarea}
             />
-            <button onClick={() => ask()} disabled={loading || !question.trim()} style={{ ...btnPrimarySm, marginTop: 12 }}>
+            <button onClick={() => ask()} disabled={busy || !question.trim()} style={{ ...btnPrimarySm, marginTop: 12 }}>
               {loading ? "Thinking…" : "Ask"}
             </button>
           </section>
@@ -369,6 +451,36 @@ const btnGhost: React.CSSProperties = {
   fontWeight: 600,
   fontSize: 13,
 };
+
+const btnTour: React.CSSProperties = {
+  padding: "10px 18px",
+  borderRadius: 10,
+  border: "none",
+  background: "linear-gradient(90deg, #10b981, var(--accent))",
+  color: "#fff",
+  cursor: "pointer",
+  fontWeight: 700,
+  fontSize: 14,
+};
+
+const btnStop: React.CSSProperties = {
+  ...btnTour,
+  background: "#3d1a1a",
+  border: "1px solid var(--red)",
+  color: "var(--red)",
+};
+
+const tourBox: React.CSSProperties = {
+  background: "#0b0f1a",
+  border: "1px solid #3f5da8",
+  borderRadius: 10,
+  padding: "12px 14px",
+  marginBottom: 12,
+};
+
+const dots: React.CSSProperties = { display: "flex", gap: 8 };
+
+const dot: React.CSSProperties = { width: 10, height: 10, borderRadius: "50%" };
 
 const chip: React.CSSProperties = {
   padding: "7px 13px",

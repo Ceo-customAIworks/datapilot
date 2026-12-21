@@ -12,6 +12,7 @@ backend/data/
 *.csv
 !backend/tests/fixtures/*.csv
 !demo-data/*.csv
+!frontend/public/*.csv
 
 # Node
 node_modules/
