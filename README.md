@@ -25,8 +25,9 @@ self-correcting agent loop, not a one-shot prompt.
   token counts come back with each response.
 - **Read-only by construction** — DDL/DML is rejected by a guard *and* forbidden
   by the system prompt (defense in depth).
-- **Demo-ready UI** — upload, one-click example questions, copy-SQL, result
-  tables, and live backend status.
+- **Demo-ready UI** — animated pipeline visualizer, auto-rendered charts,
+  one-click example questions, copy-SQL, attempt timelines, plus guided
+  **How it works** and **Best practices** tabs that explain the method.
 
 ## How it works (the method)
 

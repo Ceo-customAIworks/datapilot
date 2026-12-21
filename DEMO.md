@@ -28,21 +28,18 @@ Talking point: *"Filenames are sanitized into safe table names, CSVs load via
 
 Click the chip: **"Which day of the week has the highest average tip?"**
 
-You'll get back three things:
+You'll get back three things — a typical answer (exact SQL varies by model):
 
 ```sql
 SELECT day, AVG(tip) AS avg_tip
 FROM tips
 GROUP BY day
-ORDER BY avg_tip DESC
-LIMIT 1;
+ORDER BY avg_tip DESC;
 ```
 
-| day | avg_tip |
-|-----|---------|
-| Sun | 3.26…   |
-
-…plus `Attempts: 1 · Model: … · 1.2s · N tokens`.
+…rendered as a **bar chart** (Sun ≈ 3.26 on top), the full result table, and
+`Attempts: 1 · Model: … · 1.4s · N tokens`. The **Pipeline** tab replays which
+agent stages produced that answer.
 
 Talking points:
 - *"The SQL is shown next to the result — every answer is auditable, never a black box."*

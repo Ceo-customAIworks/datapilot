@@ -1,14 +1,15 @@
+import "./globals.css";
+
 export const metadata = {
-  title: "DataPilot",
-  description: "Natural language → SQL",
+  title: "DataPilot — Natural language → SQL",
+  description:
+    "Ask questions in plain English, get auditable SQL plus results, powered by a self-correcting agent loop.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body style={{ margin: 0, fontFamily: "system-ui, sans-serif", background: "#0f1117", color: "#e6e6e6" }}>
-        {children}
-      </body>
+      <body>{children}</body>
     </html>
   );
 }
