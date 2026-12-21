@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Data (keep test fixtures + demo dataset)
+backend/data/
+*.duckdb
+*.duckdb.wal
+*.csv
+!backend/tests/fixtures/*.csv
+!demo-data/*.csv
+
+# Node
+node_modules/
+.next/
+out/
+
+# Env
+.env
+.env.local
+
+# Dev script logs
+.dev-logs/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db

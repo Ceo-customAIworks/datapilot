@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" font-family="system-ui, sans-serif">
+  <rect width="800" height="450" fill="#1e293b"/>
+  <rect x="40" y="40" width="720" height="370" rx="12" fill="none" stroke="#475569" stroke-width="2" stroke-dasharray="10 6"/>
+  <text x="400" y="200" text-anchor="middle" fill="#94a3b8" font-size="20" font-weight="600">Demo GIF goes here</text>
+  <text x="400" y="232" text-anchor="middle" fill="#64748b" font-size="13">Record one after Part 4 (frontend) ships</text>
+  <text x="400" y="256" text-anchor="middle" fill="#64748b" font-size="13">See docs/record-demo.md for instructions</text>
+</svg>

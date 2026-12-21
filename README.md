@@ -1,0 +1,135 @@
+# DataPilot
+
+Natural-language → SQL for any CSV. Ask a question in plain English, get back the
+exact SQL, the result table, and the metrics behind it — powered by a
+self-correcting agent loop, not a one-shot prompt.
+
+[![CI](https://github.com/Ceo-customAIworks/datapilot/actions/workflows/ci.yml/badge.svg)](https://github.com/Ceo-customAIworks/datapilot/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.11+-blue.svg)
+![Next.js](https://img.shields.io/badge/frontend-Next.js_14-black.svg)
+![License](https://img.shields.io/badge/license-MIT-green.svg)
+
+> **Recruiters / reviewers:** run the **[60-second demo](DEMO.md)** — upload
+> `demo-data/tips.csv`, click an example question, and watch SQL stream back with
+> its result. No API key needed to explore the UI and the read-only `/query` API
+> (an LLM key is only needed for `/ask`).
+
+## Features
+
+- **Plain-English to SQL** — schema-aware generation over any uploaded CSV (DuckDB).
+- **Self-correcting agent loop** — up to 3 attempts: failed SQL plus the database
+  error is fed back to the model for a repair (`backend/app/agent.py`).
+- **Honest answers** — unanswerable questions return a `-- CANNOT_ANSWER: …`
+  sentinel instead of a hallucinated query.
+- **Every answer is auditable** — the exact SQL, attempts, model, latency, and
+  token counts come back with each response.
+- **Read-only by construction** — DDL/DML is rejected by a guard *and* forbidden
+  by the system prompt (defense in depth).
+- **Demo-ready UI** — upload, one-click example questions, copy-SQL, result
+  tables, and live backend status.
+
+## How it works (the method)
+
+Textbook NL-to-SQL pipeline, each step isolated and testable:
+
+1. **Schema retrieval** — `build_schema_context()` dumps every table's columns,
+   types, row counts, and 3 sample rows into the prompt. Sample rows matter:
+   models make far fewer type errors (dates, enums, currency) when they see real
+   values (~200 tokens/table).
+2. **Constrained generation** — a strict system prompt (DuckDB dialect, no DDL/DML,
+   `LIMIT 1000`, explicit aliases) routed through LiteLLM, so one env var swaps
+   providers (OpenAI, Anthropic, Ollama).
+3. **SQL extraction** — `extract_sql()` strips markdown fences and trailing
+   semicolons; models that "explain anyway" still produce runnable SQL.
+4. **Guarded execution** — `Database.query(read_only=True)` rejects
+   INSERT/UPDATE/DELETE/DROP/… via regex before anything runs.
+5. **Self-correction loop** — on failure, a repair prompt containing the question,
+   the failed SQL, the error, and the schema is retried (max 3 attempts). Every
+   attempt is logged and returned.
+6. **Metrics** — model name, prompt/completion tokens, and latency are recorded
+   per attempt, so approaches can be compared instead of vibes-checked.
+
+Details and trade-offs: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+## Engineering best practices on display
+
+| Practice | Where |
+|---|---|
+| 12-factor config — all secrets/cli via env, example file committed, real `.env` gitignored | `backend/.env.example`, `.gitignore` |
+| Defense in depth — prompt forbids writes *and* code rejects them | `app/nl2sql.py` (prompt), `app/db.py` (`_FORBIDDEN`) |
+| Typed API contracts with auto docs | `app/main.py` (FastAPI + Pydantic, `/docs`) |
+| Pure, unit-tested helpers (SQL extraction, table guards) | `backend/tests/` (14 tests, fixtures in `tests/fixtures/`) |
+| Structured logging of failures with SQL attached | `app/agent.py`, `app/main.py` |
+| CI on every push/PR: lint (`ruff`) + tests (`pytest`) | `.github/workflows/ci.yml` |
+| Single-command workflows (`install`, `dev`, `test`, `lint`, `smoke`) | `Makefile`, `scripts/smoke.sh` |
+| Sanitized identifiers — filenames become safe table names | `app/main.py::_table_name_from_filename` |
+
+## Quick start
+
+```bash
+git clone https://github.com/Ceo-customAIworks/datapilot.git
+cd datapilot
+make install          # creates backend/.venv, installs deps
+cp backend/.env.example backend/.env
+$EDITOR backend/.env  # add OPENAI_API_KEY (or ANTHROPIC_API_KEY, or point at Ollama)
+make dev              # FastAPI on :8000 → try http://localhost:8000/docs
+```
+
+Frontend (second terminal):
+
+```bash
+cd frontend && npm install && npm run dev   # UI on :3000
+```
+
+Then follow the **[60-second demo](DEMO.md)**.
+
+## API
+
+| Method | Endpoint | What it does |
+|---|---|---|
+| `GET` | `/health`, `/version` | Liveness + version |
+| `GET` | `/tables`, `/tables/{name}` | List tables / schema + sample rows |
+| `POST` | `/upload` | Upload CSV → creates a sanitized table |
+| `POST` | `/query` | Run SQL directly (`{"sql": …}`) |
+| `POST` | `/ask` | **The agent**: `{"question": …}` → SQL + result + attempts |
+
+Full interactive docs at `http://localhost:8000/docs` when the backend runs.
+
+## Project structure
+
+```
+datapilot/
+├── backend/
+│   ├── app/
+│   │   ├── main.py      # FastAPI routes: upload / query / ask / tables
+│   │   ├── agent.py     # self-correcting ask loop (max 3 attempts)
+│   │   ├── nl2sql.py    # schema context, system prompt, SQL extraction
+│   │   ├── llm.py       # LiteLLM wrapper + metrics (model-agnostic)
+│   │   └── db.py        # DuckDB layer + read-only guard
+│   ├── tests/           # pytest: db layer + SQL extraction (14 tests)
+│   └── requirements*.txt
+├── frontend/            # Next.js 14 demo UI (upload → ask → SQL + table)
+├── demo-data/tips.csv   # 244-row demo dataset (works offline for upload/query)
+├── docs/ARCHITECTURE.md # design decisions, trade-offs, known limitations
+├── DEMO.md              # 60-second killer demo script
+└── scripts/smoke.sh     # end-to-end smoke test against a live server
+```
+
+## Tech stack
+
+Backend: **Python 3.11+ · FastAPI · DuckDB · LiteLLM · Pydantic** — Frontend:
+**Next.js 14 · React 18 · TypeScript** — Quality: **pytest · ruff · GitHub Actions**.
+
+## Roadmap
+
+- [x] CSV upload + schema inspection
+- [x] NL → SQL with self-correction loop
+- [x] Demo UI with examples + audit trail
+- [ ] Postgres connector (DuckDB already speaks the Postgres wire protocol)
+- [ ] Schema retrieval for large schemas (>10 tables won't fit the prompt)
+- [ ] Subprocess sandbox (timeout + memory cap) replacing the regex guard
+- [ ] Eval harness comparing retrieval / self-correction / fine-tuned models
+
+## License
+
+MIT — see [LICENSE](LICENSE).

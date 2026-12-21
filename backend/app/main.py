@@ -1,0 +1,119 @@
+from __future__ import annotations
+
+import logging
+import os
+import re
+import uuid
+from pathlib import Path
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+from .agent import ask_with_agent
+from .db import Database
+
+load_dotenv()
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
+log = logging.getLogger("datapilot")
+
+DATA_DIR = Path("data")
+DATA_DIR.mkdir(exist_ok=True)
+
+db = Database(str(DATA_DIR / "datapilot.duckdb"))
+
+CORS_ORIGINS = [
+    o.strip()
+    for o in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
+    if o.strip()
+]
+
+app = FastAPI(title="DataPilot", version="0.2.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ORIGINS,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+class QueryRequest(BaseModel):
+    sql: str
+    limit: int = 1000
+    read_only: bool = False
+
+
+class AskRequest(BaseModel):
+    question: str
+    model: str | None = None
+
+
+def _table_name_from_filename(filename: str) -> str:
+    stem = Path(filename).stem
+    name = re.sub(r"[^a-zA-Z0-9_]", "_", stem).lower()
+    name = re.sub(r"_+", "_", name).strip("_")
+    if not name or not re.match(r"^[a-zA-Z_]", name):
+        name = f"t_{name or 'table'}"
+    return name
+
+
+@app.get("/health")
+def health() -> dict:
+    return {"status": "ok"}
+
+
+@app.get("/version")
+def version() -> dict:
+    return {"name": "DataPilot", "version": app.version}
+
+
+@app.get("/tables")
+def list_tables() -> dict:
+    return {"tables": db.list_tables()}
+
+
+@app.get("/tables/{name}")
+def describe_table(name: str) -> dict:
+    try:
+        return db.describe_table(name)
+    except Exception as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/upload")
+async def upload(file: UploadFile = File(...)) -> dict:
+    table_name = _table_name_from_filename(file.filename or "upload.csv")
+    csv_path = DATA_DIR / f"{uuid.uuid4()}.csv"
+    csv_path.write_bytes(await file.read())
+    try:
+        info = db.load_csv(table_name, str(csv_path))
+    except Exception as e:
+        csv_path.unlink(missing_ok=True)
+        raise HTTPException(400, str(e))
+    csv_path.unlink(missing_ok=True)
+    log.info("Loaded table %s (%d rows)", info["table"], info["row_count"])
+    return info
+
+
+@app.post("/query")
+def query(req: QueryRequest) -> dict:
+    try:
+        return db.query(req.sql, limit=req.limit, read_only=req.read_only)
+    except Exception as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/ask")
+def ask(req: AskRequest) -> dict:
+    if not db.list_tables():
+        raise HTTPException(400, "No tables loaded. Upload a CSV first.")
+    try:
+        return ask_with_agent(req.question, db, model=req.model)
+    except Exception as e:
+        log.exception("Agent failed")
+        raise HTTPException(502, f"Agent failed: {e}")
