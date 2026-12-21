@@ -26,6 +26,15 @@ lint:
 smoke:
 	bash scripts/smoke.sh
 
+docker-build:
+	docker compose build
+
+docker-up:
+	docker compose up --build
+
+docker-down:
+	docker compose down
+
 clean:
 	rm -rf backend/.venv backend/.pytest_cache backend/.ruff_cache \
 		backend/app/__pycache__ backend/tests/__pycache__

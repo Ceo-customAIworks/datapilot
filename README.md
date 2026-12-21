@@ -14,6 +14,21 @@ self-correcting agent loop, not a one-shot prompt.
 > its result. No API key needed to explore the UI and the read-only `/query` API
 > (an LLM key is only needed for `/ask`).
 
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Ceo-customAIworks/datapilot)
+
+## Start it (pick one)
+
+| | Command | Where you end up |
+|---|---|---|
+| Easiest — Docker | `docker compose up --build` | UI at http://localhost:3000, API at http://localhost:8000 |
+| Zero install — Codespaces | Click the badge above, wait for auto-setup, open the forwarded **3000** port | Same UI, running in your browser tab |
+| Local dev | `make install && make dev`, plus `cd frontend && npm install && npm run dev` | Same, with hot-reload on your machine |
+
+In Codespaces the browser reaches the API through port forwarding, so start
+Docker there with the forwarded URLs (one line — see the comment at the top of
+[`docker-compose.yml`](docker-compose.yml)). The devcontainer already handles
+this automatically for the non-Docker path.
+
 ## Features
 
 - **Plain-English to SQL** — schema-aware generation over any uploaded CSV (DuckDB).

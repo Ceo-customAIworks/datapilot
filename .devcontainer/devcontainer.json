@@ -1,0 +1,22 @@
+{
+  "name": "DataPilot",
+  "image": "mcr.microsoft.com/devcontainers/universal:2",
+  "forwardPorts": [8000, 3000],
+  "portsAttributes": {
+    "8000": {
+      "label": "DataPilot API",
+      "onAutoForward": "notify"
+    },
+    "3000": {
+      "label": "DataPilot UI — open this one",
+      "onAutoForward": "openPreview"
+    }
+  },
+  "postCreateCommand": "sh .devcontainer/post-create.sh",
+  "postStartCommand": "sh .devcontainer/start.sh",
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-python.python"]
+    }
+  }
+}

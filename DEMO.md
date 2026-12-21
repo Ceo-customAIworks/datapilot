@@ -26,6 +26,10 @@ make install && make dev        # FastAPI on http://localhost:8000
 cd frontend && npm install && npm run dev   # UI on http://localhost:3000
 ```
 
+Shortcuts: `docker compose up --build` starts both at once (same URLs).
+In GitHub Codespaces, open the repo as a codespace — setup and both servers
+start automatically; open the forwarded **3000** port for the UI.
+
 Open **http://localhost:3000**. The green "backend live" pill confirms the API
 is up. (`/ask` needs an LLM key in `backend/.env`; everything else works without one.)
 

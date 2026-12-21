@@ -3,45 +3,53 @@ const PRACTICES = [
     title: "12-factor config",
     where: "backend/.env.example + .gitignore",
     why: "Secrets come from the environment, an example file is committed, and the real .env is gitignored. This repo has never contained a live key.",
+    example: "backend/.env.example:\nDATAPILOT_MODEL=gpt-4o-mini\nOPENAI_API_KEY=sk-...   # placeholder — real key lives only in backend/.env (gitignored)",
   },
   {
     title: "Defense in depth",
     where: "nl2sql.py (prompt) + db.py (_FORBIDDEN)",
     why: "The prompt forbids writes and a regex rejects them anyway. Prompts are not security boundaries, so the boundary lives in code.",
+    example: 'db.py excerpt:\n_FORBIDDEN = re.compile(r"^\\s*(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|...)\\b", re.IGNORECASE)',
   },
   {
     title: "Typed API contracts",
     where: "main.py (FastAPI + Pydantic)",
-    why: "Request/response shapes are validated at the edge and interactive docs fall out for free at /docs.",
+    why: "Request/response shapes are validated at the edge and interactive docs fall out for free at /docs. Try the guardrail there yourself.",
+    example: "main.py excerpt:\nclass AskRequest(BaseModel):\n    question: str\n    model: str | None = None",
   },
   {
     title: "Pure, tested helpers",
     where: "backend/tests/ — 14 tests",
-    why: "SQL extraction, table-name sanitizing, and the read-only guard are pure functions with fixtures — fast, deterministic, CI-gated.",
+    why: "SQL extraction, table-name sanitizing, and the read-only guard are pure functions with fixtures — fast, deterministic, CI-gated on every push.",
+    example: 'test_extract_sql.py excerpt:\nassert extract_sql("```sql\\nSELECT 1\\n```") == "SELECT 1"',
   },
   {
     title: "Honest failure modes",
     where: "agent.py (CANNOT_ANSWER sentinel)",
-    why: "Unanswerable questions return -- CANNOT_ANSWER instead of a hallucinated query. Declining is a designed behavior, not an accident.",
+    why: "Unanswerable questions return a sentinel instead of a hallucinated query. Declining is a designed behavior — verified live against this system.",
+    example: "Real answer to “What was the weather like?”:\n-- CANNOT_ANSWER: no weather data in schema",
   },
   {
     title: "Structured observability",
     where: "agent.py + main.py (logging)",
     why: "Failures log the SQL alongside the error, and every attempt returns model, latency, and tokens — comparison beats vibes.",
+    example: 'agent.py excerpt:\nlog.warning("SQL failed (attempt %d): %s | SQL: %s", attempt, err, sql)',
   },
   {
     title: "Sanitized identifiers",
     where: "main.py::_table_name_from_filename",
-    why: "Uploaded filenames become [a-zA-Z_][a-zA-Z0-9_]* table names. User input never reaches SQL unescaped.",
+    why: "Uploaded filenames become safe table names. User input never reaches SQL unescaped — “tips.csv” can only ever become the table tips.",
+    example: 'main.py excerpt:\n_TABLE_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")',
   },
   {
     title: "Boring automation",
     where: "Makefile + CI + scripts/",
-    why: "install / dev / test / lint / smoke are one command each and CI runs lint + tests on every push. Reusable setup scripts live outside the repo.",
+    why: "install / dev / test / lint / smoke are one command each, CI runs lint + tests on every push, and reusable setup scripts live outside the repo.",
+    example: "Makefile excerpt:\ntest:\n\tcd backend && .venv/bin/pytest -v",
   },
 ];
 
-/** Textbook habits, each traced to the file that proves it. */
+/** Textbook habits, each traced to the file that proves it — with real code. */
 export default function PracticesGrid() {
   return (
     <div style={grid}>
@@ -52,6 +60,7 @@ export default function PracticesGrid() {
             <code style={file}>{p.where}</code>
           </div>
           <p style={why}>{p.why}</p>
+          <pre style={ex}>{p.example}</pre>
         </div>
       ))}
     </div>
@@ -79,4 +88,17 @@ const file: React.CSSProperties = {
   color: "#a9c2f5",
 };
 
-const why: React.CSSProperties = { color: "var(--muted)", fontSize: 14, lineHeight: 1.55, margin: 0 };
+const why: React.CSSProperties = { color: "var(--muted)", fontSize: 14, lineHeight: 1.55, margin: "8px 0 0" };
+
+const ex: React.CSSProperties = {
+  background: "#0b0f1a",
+  padding: 10,
+  borderRadius: 8,
+  overflowX: "auto",
+  fontSize: 12,
+  border: "1px solid var(--border)",
+  borderLeft: "3px solid var(--accent)",
+  lineHeight: 1.6,
+  margin: "10px 0 0",
+  whiteSpace: "pre-wrap",
+};

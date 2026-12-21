@@ -6,7 +6,7 @@ import AttemptsTimeline from "./components/AttemptsTimeline";
 import Hero from "./components/Hero";
 import StatsGrid from "./components/StatsGrid";
 import LoadingPipeline from "./components/LoadingPipeline";
-import PipelineStages from "./components/PipelineStages";
+import PipelineReplay from "./components/PipelineReplay";
 import PracticesGrid from "./components/PracticesGrid";
 import ResultTable from "./components/ResultTable";
 import type { AskResponse, Tab } from "./components/types";
@@ -20,9 +20,31 @@ const EXAMPLE_QUESTIONS = [
   "Show the 5 highest total bills with day and time.",
 ];
 
-const TOUR_PAUSE_MS = 2600;
+const TOUR_STEPS = [
+  {
+    caption:
+      "Step 1 of 4 — the data. This loads 244 real restaurant bills into a database table called “tips”. Everything you’ll see runs against this table.",
+    action: "sample" as const,
+  },
+  {
+    caption:
+      "Step 2 of 4 — the money question, in plain English. Look at the “Generated SQL” box below: that GROUP BY is what the agent wrote — you typed zero SQL. The bars draw themselves because the answer came back as name-plus-number.",
+    action: "q1" as const,
+  },
+  {
+    caption:
+      "Step 3 of 4 — same trick, harder filter: only parties of 4+. See “Attempts: 1”? When SQL breaks, the agent feeds the database error back to itself and retries — the Pipeline tab replays exactly how.",
+    action: "q2" as const,
+  },
+  {
+    caption:
+      "Step 4 of 4 — top-5 with details. SQL, table, model name, latency, token count: one auditable answer, no black box. Click Finish for the payoff.",
+    action: "q3" as const,
+  },
+];
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const TOUR_DONE =
+  "That’s the whole product: English in, audited SQL out. Open the Pipeline tab to see the six stages that just ran — or ask your own question above.";
 
 function isChartable(r: AskResponse["result"]): boolean {
   if (!r || r.columns.length !== 2 || r.rows.length === 0 || r.rows.length > 20) return false;
@@ -40,10 +62,10 @@ export default function Home() {
   const [file, setFile] = useState<File | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [tourRunning, setTourRunning] = useState(false);
+  const [tourActive, setTourActive] = useState(false);
+  const [tourIdx, setTourIdx] = useState(-1);
   const [tourCaption, setTourCaption] = useState<string | null>(null);
-  const [tourStep, setTourStep] = useState(0);
-  const stopTour = useRef(false);
+  const actionRunning = useRef(false);
 
   const refreshTables = useCallback(async () => {
     try {
@@ -114,43 +136,44 @@ export default function Home() {
     }
   }
 
-  async function runTour() {
-    if (tourRunning || loading || uploading) return;
-    stopTour.current = false;
-    setTourRunning(true);
+  function startTour() {
+    if (tourActive || loading || uploading) return;
+    setTourActive(true);
+    setTourIdx(-1);
     setTab("demo");
+    setTourCaption(
+      "DataPilot turns plain English into audited SQL. This tour is 4 steps and YOU set the pace — read each card, click Next when ready. Nothing is hidden: every answer shows the SQL it ran."
+    );
+  }
+
+  function exitTour() {
+    setTourActive(false);
+    setTourIdx(-1);
+    setTourCaption(null);
+  }
+
+  async function tourNext() {
+    if (actionRunning.current || loading || uploading) return;
+    const next = tourIdx + 1;
+    if (next >= TOUR_STEPS.length) {
+      setTourIdx(next);
+      setTourCaption(TOUR_DONE);
+      return;
+    }
+    actionRunning.current = true;
     try {
-      setTourStep(1);
-      setTourCaption("Step 1 of 4 — seeding the demo: 244 restaurant bills, one click, no signup.");
-      if (!(await loadSampleData())) return;
-      await sleep(TOUR_PAUSE_MS);
-      if (stopTour.current) return;
-
-      setTourStep(2);
-      setTourCaption("Step 2 of 4 — the money question. No SQL typed — watch it write the GROUP BY itself.");
-      setQuestion(EXAMPLE_QUESTIONS[0]);
-      await ask(EXAMPLE_QUESTIONS[0]);
-      await sleep(TOUR_PAUSE_MS + 1500);
-      if (stopTour.current) return;
-
-      setTourStep(3);
-      setTourCaption("Step 3 of 4 — same trick, harder filter: how many big parties?");
-      setQuestion(EXAMPLE_QUESTIONS[1]);
-      await ask(EXAMPLE_QUESTIONS[1]);
-      await sleep(TOUR_PAUSE_MS + 1500);
-      if (stopTour.current) return;
-
-      setTourStep(4);
-      setTourCaption("Step 4 of 4 — top-N with details. Every answer ships its SQL for audit.");
-      setQuestion(EXAMPLE_QUESTIONS[2]);
-      await ask(EXAMPLE_QUESTIONS[2]);
-      await sleep(1500);
-      if (stopTour.current) return;
-
-      setTourStep(5);
-      setTourCaption("Standing ovation: zero SQL typed, three audited answers. Replay how in the Pipeline tab — or ask your own above.");
+      setTourIdx(next);
+      setTourCaption(TOUR_STEPS[next].caption);
+      const action = TOUR_STEPS[next].action;
+      if (action === "sample") {
+        await loadSampleData();
+      } else {
+        const q = EXAMPLE_QUESTIONS[action === "q1" ? 0 : action === "q2" ? 1 : 2];
+        setQuestion(q);
+        await ask(q);
+      }
     } finally {
-      setTourRunning(false);
+      actionRunning.current = false;
     }
   }
 
@@ -166,7 +189,8 @@ export default function Home() {
   }
 
   const chartable = isChartable(result?.result ?? null);
-  const busy = loading || uploading || tourRunning;
+  const busy = loading || uploading;
+  const tourFinished = tourActive && tourIdx >= TOUR_STEPS.length;
 
   return (
     <main style={page}>
@@ -221,23 +245,28 @@ export default function Home() {
           </section>
 
           <section className="fade-up lift" style={{ ...card, animationDelay: "80ms" }} aria-label="Ask a question">
-            <h2 style={h2}>Ask a question — or play the whole show</h2>
+            <h2 style={h2}>Ask a question — or take the guided tour</h2>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-              {tourRunning ? (
-                <button onClick={() => { stopTour.current = true; }} style={btnStop}>
-                  Stop tour
+              {!tourActive ? (
+                <button onClick={startTour} disabled={busy} style={btnTour} title="4 steps, you set the pace">
+                  Take the guided tour (4 steps, your pace)
                 </button>
               ) : (
-                <button onClick={runTour} disabled={busy} style={btnTour} title="Auto-plays the 4-step golden path">
-                  ▶ Play the full demo (~60 sec)
-                </button>
+                <>
+                  <button onClick={tourNext} disabled={busy} style={btnTour}>
+                    {tourFinished ? "Tour finished ✓" : tourIdx === -1 ? "Start step 1 →" : tourIdx >= TOUR_STEPS.length - 1 ? "Finish →" : `Next: step ${tourIdx + 2} →`}
+                  </button>
+                  <button onClick={exitTour} style={btnStop}>
+                    Exit tour
+                  </button>
+                </>
               )}
             </div>
-            {(tourRunning || tourCaption) && (
+            {tourCaption && (
               <div style={tourBox} aria-live="polite">
                 <div style={dots}>
-                  {[1, 2, 3, 4].map((n) => (
-                    <span key={n} style={{ ...dot, background: tourStep >= n ? "var(--accent)" : "#2a3350" }} />
+                  {TOUR_STEPS.map((_, n) => (
+                    <span key={n} style={{ ...dot, background: tourIdx >= n ? "var(--accent)" : "#2a3350" }} />
                   ))}
                 </div>
                 <p style={{ ...hint, margin: "8px 0 0", color: "var(--text)" }}>{tourCaption}</p>
@@ -331,7 +360,7 @@ export default function Home() {
               Every question travels the same path. Each stage is a small, named unit you can
               read, test, and swap — the file that owns it is on every card.
             </p>
-            <PipelineStages lastRun={result} />
+            <PipelineReplay lastRun={result} />
           </section>
 
           <section className="fade-up lift" style={{ ...card, animationDelay: "100ms" }}>
