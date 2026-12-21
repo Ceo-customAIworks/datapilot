@@ -26,7 +26,7 @@ Talking point: *"Filenames are sanitized into safe table names, CSVs load via
 
 ## 2 · Ask — the killer question (20s)
 
-Click the chip: **"Which day of the week has the highest average tip?"**
+Click the chip: **"Average tip per day, highest first."**
 
 You'll get back three things — a typical answer (exact SQL varies by model):
 

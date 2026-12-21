@@ -11,7 +11,7 @@ Given a database schema and a question, write a single DuckDB SQL query that ans
 Rules:
 - Return ONLY the SQL query. No explanation, no markdown fences, no commentary.
 - Use DuckDB SQL syntax (QUALIFY, list_*, struct_pack are all available).
-- Prefer explicit aliases for computed columns.
+- Always alias computed columns (e.g. COUNT(*) AS n, AVG(tip) AS avg_tip).
 - Never invent tables or columns. Use only what is in the schema.
 - Do not modify data (no INSERT/UPDATE/DELETE/DROP/ALTER/CREATE).
 - Use LIMIT 1000 for detail queries; omit LIMIT for aggregates.
