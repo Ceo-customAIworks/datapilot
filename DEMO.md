@@ -76,3 +76,4 @@ rejects them anyway. Prompts are not security boundaries."*
 | Red "backend offline" pill | Backend isn't running: `make dev` (port 8000) |
 | `/ask` returns 502 "Agent failed" | No LLM key: add one to `backend/.env` (see `.env.example`) |
 | Port 8000 busy | `lsof -ti :8000 \| xargs kill -9`, then `make dev` |
+| Port 3000 busy (e.g. Open WebUI) | Run the UI on another port: `PORT=3001 npm run dev` → http://localhost:3001 (backend CORS already allows :3001) |
