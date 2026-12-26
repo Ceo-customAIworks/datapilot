@@ -6,6 +6,7 @@
   <title>DataPilot — English in, audited SQL out</title>
   <link rel="stylesheet" href="https://revealjs.com/css/reveal.css" />
   <link rel="stylesheet" href="https://revealjs.com/css/theme/dark.css" />
+  <noscript><style>.reveal .slides section{display:block !important;opacity:1 !important;visibility:visible !important;transform:none !important;margin-bottom:24px;}</style></noscript>
   <style>
     :root {
       --accent: #7ea6f8;
@@ -104,6 +105,7 @@
         <div class="footer">
           Ask your CSVs anything · watch the agent write SQL, fix its own mistakes, and show every step · <a href="http://localhost:8000/docs" target="_blank">API docs</a>
         </div>
+        <aside class="notes">Open with the one-liner and stop. Goal: in ten seconds they know the role, the stack, and that a live demo exists. Press S anytime to see these notes.</aside>
       </section>
 
       <!-- Slide 2: The problem -->
@@ -124,6 +126,7 @@
           </div>
         </div>
         <div class="footer">Slide 2 of 8</div>
+        <aside class="notes">Contrast in one breath: one-shot prompts invent columns and die with an error; our loop feeds the database error back and retries. Land the phrase self-correcting, not the mechanics.</aside>
       </section>
 
       <!-- Slide 3: How it works -->
@@ -175,6 +178,7 @@
           </div>
         </div>
         <div class="footer">Full diagrams: <a href="docs/ARCHITECTURE.md" target="_blank">docs/ARCHITECTURE.md</a></div>
+        <aside class="notes">Walk the six stages top to bottom, then point at the loop: failed SQL plus the DB error goes back in, max three attempts, everything logged. If asked how, open the Pipeline tab in the UI.</aside>
       </section>
 
       <!-- Slide 4: Security / guardrails -->
@@ -207,6 +211,7 @@
           </div>
         </div>
         <div class="footer">Try it: <code>POST /query</code> with <code>{"sql": "DROP TABLE tips"}</code> → 400</div>
+        <aside class="notes">Do it live if the backend is up: DROP TABLE tips returns 400 read-only. Punchline: prompts suggest, code enforces. If offline, quote the 400 and move on.</aside>
       </section>
 
       <!-- Slide 5: Honest failure modes -->
@@ -229,6 +234,7 @@
           </div>
         </div>
         <div class="footer">Tour step 5: “the honesty test”</div>
+        <aside class="notes">Ask about weather live and show the CANNOT_ANSWER sentinel. The point: a wrong query looks confident, a sentinel tells you to stop. Declining is designed, not a failure.</aside>
       </section>
 
       <!-- Slide 6: Engineering best practices -->
@@ -265,6 +271,7 @@
           </div>
         </div>
         <div class="footer">CI runs lint + tests on every push</div>
+        <aside class="notes">Pick two cards and name the files — 12-factor env, defense in depth. Recruiters remember file names more than adjectives.</aside>
       </section>
 
       <!-- Slide 7: Live demo -->
@@ -288,6 +295,7 @@
           </div>
         </div>
         <div class="footer">Script: <a href="DEMO.md" target="_blank">DEMO.md</a> · UI: <code>http://localhost:3000</code></div>
+        <aside class="notes">Spend half the slot here. Narrate the three receipts: the SQL it wrote, the chart it drew, the attempts it logged. If the wifi dies, switch to the recorded tour and keep talking.</aside>
       </section>
 
       <!-- Slide 8: Stack + next steps -->
@@ -314,6 +322,7 @@
         <div class="footer">
           <strong>License:</strong> MIT · <a href="https://github.com/Ceo-customAIworks/datapilot" target="_blank">github.com/Ceo-customAIworks/datapilot</a>
         </div>
+        <aside class="notes">Close with honest limits: full schema in the prompt caps out near ten tables, the regex guard is not a sandbox. That honesty is the senior signal. Thank them and hand over the keyboard.</aside>
       </section>
 
     </div>

@@ -101,6 +101,20 @@ The guard strips comments before checking, so `-- c\nDROP TABLE t` and
 `SELECT 1; DROP TABLE t` cannot bypass it. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 for the full guard diagram and security notes.
 
+## Case study in brief
+
+**Problem:** ad-hoc CSV questions can't be hardcoded — every new column,
+table, and phrasing needs a new template, so non-technical teams wait on
+tickets. **Constraints:** solo build, demo must run on a laptop, answers
+must be auditable. **Key decision:** a hybrid pipeline — the model does
+only the fuzzy step (language → SQL) while deterministic code parses,
+guards, executes, repairs, and audits (five verifiable stages, one fuzzy
+one). Given up: full schema in the prompt, so ~10+ wide tables will need
+retrieval (roadmap, stated openly). **Result:** 244 bills grouped, 46
+large parties, top-5 bills, zero-config JOIN at Engineering 96750.0,
+honest declines, blocked writes — 56 tests, CI-gated, live numbers in
+[`docs/TALKTRACK.md`](docs/TALKTRACK.md).
+
 ## Engineering best practices on display
 
 | Practice | Where |
