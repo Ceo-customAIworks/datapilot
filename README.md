@@ -1,4 +1,4 @@
-# DataPilot
+# <img src="docs/icon.svg" width="32" height="32" alt="DataPilot mark" /> DataPilot
 
 Natural-language → SQL for any CSV. Ask a question in plain English, get back the
 exact SQL, the result table, and the metrics behind it — powered by a
