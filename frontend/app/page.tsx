@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import BarChart from "./components/BarChart";
 import AttemptsTimeline from "./components/AttemptsTimeline";
+import GuidedWalkthrough, { TOUR_STEPS_V2 } from "./components/GuidedWalkthrough";
 import Hero from "./components/Hero";
 import StatsGrid from "./components/StatsGrid";
 import LoadingPipeline from "./components/LoadingPipeline";
 import PipelineReplay from "./components/PipelineReplay";
 import PracticesGrid from "./components/PracticesGrid";
 import ResultTable from "./components/ResultTable";
+import WhyNotHardcoded from "./components/WhyNotHardcoded";
 import type { AskResponse, Tab } from "./components/types";
 import { fmtSecs } from "./lib/format";
 
@@ -18,33 +20,10 @@ const EXAMPLE_QUESTIONS = [
   "Average tip per day, highest first.",
   "How many parties of 4 or more people are there?",
   "Show the 5 highest total bills with day and time.",
+  "Which department has the highest average salary?",
 ];
 
-const TOUR_STEPS = [
-  {
-    caption:
-      "Step 1 of 4 — the data. This loads 244 real restaurant bills into a database table called “tips”. Everything you’ll see runs against this table.",
-    action: "sample" as const,
-  },
-  {
-    caption:
-      "Step 2 of 4 — the money question, in plain English. Look at the “Generated SQL” box below: that GROUP BY is what the agent wrote — you typed zero SQL. The bars draw themselves because the answer came back as name-plus-number.",
-    action: "q1" as const,
-  },
-  {
-    caption:
-      "Step 3 of 4 — same trick, harder filter: only parties of 4+. See “Attempts: 1”? When SQL breaks, the agent feeds the database error back to itself and retries — the Pipeline tab replays exactly how.",
-    action: "q2" as const,
-  },
-  {
-    caption:
-      "Step 4 of 4 — top-5 with details. SQL, table, model name, latency, token count: one auditable answer, no black box. Click Finish for the payoff.",
-    action: "q3" as const,
-  },
-];
 
-const TOUR_DONE =
-  "That’s the whole product: English in, audited SQL out. Open the Pipeline tab to see the six stages that just ran — or ask your own question above.";
 
 function isChartable(r: AskResponse["result"]): boolean {
   if (!r || r.columns.length !== 2 || r.rows.length === 0 || r.rows.length > 20) return false;
@@ -64,7 +43,7 @@ export default function Home() {
   const [copied, setCopied] = useState(false);
   const [tourActive, setTourActive] = useState(false);
   const [tourIdx, setTourIdx] = useState(-1);
-  const [tourCaption, setTourCaption] = useState<string | null>(null);
+  const [guardMessage, setGuardMessage] = useState<string | null>(null);
   const actionRunning = useRef(false);
 
   const refreshTables = useCallback(async () => {
@@ -103,6 +82,22 @@ export default function Home() {
     }
   }
 
+  async function loadJoinSample(): Promise<boolean> {
+    for (const name of ["staff.csv", "departments.csv"]) {
+      try {
+        const r = await fetch(`/${name}`);
+        if (!r.ok) throw new Error("sample data not found");
+        const blob = await r.blob();
+        const ok = await uploadFile(new File([blob], name, { type: "text/csv" }));
+        if (!ok) return false;
+      } catch (e: unknown) {
+        setNotice(e instanceof Error ? e.message : `Could not load ${name}`);
+        return false;
+      }
+    }
+    return true;
+  }
+
   async function loadSampleData(): Promise<boolean> {
     try {
       const r = await fetch("/tips.csv");
@@ -136,45 +131,131 @@ export default function Home() {
     }
   }
 
+  function persistTour(active: boolean, idx: number) {
+    try {
+      if (typeof window === "undefined") return;
+      localStorage.setItem("datapilot-tour", JSON.stringify({ active, idx }));
+      const url = new URL(window.location.href);
+      if (active && idx >= 0) url.searchParams.set("tour", `step-${idx + 1}`);
+      else if (active) url.searchParams.set("tour", "auto");
+      else url.searchParams.delete("tour");
+      window.history.replaceState(null, "", url.toString());
+    } catch {
+      /* storage/URL best-effort only */
+    }
+  }
+
+  function spotlight(id: string) {
+    try {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      el.classList.add("tour-spotlight");
+      window.setTimeout(() => el.classList.remove("tour-spotlight"), 1400);
+    } catch {
+      /* scroll best-effort */
+    }
+  }
+
   function startTour() {
     if (tourActive || loading || uploading) return;
     setTourActive(true);
     setTourIdx(-1);
+    setGuardMessage(null);
     setTab("demo");
-    setTourCaption(
-      "DataPilot turns plain English into audited SQL. This tour is 4 steps and YOU set the pace — read each card, click Next when ready. Nothing is hidden: every answer shows the SQL it ran."
-    );
+    persistTour(true, -1);
   }
 
   function exitTour() {
     setTourActive(false);
     setTourIdx(-1);
-    setTourCaption(null);
+    setGuardMessage(null);
+    persistTour(false, -1);
+  }
+
+  async function runTourStep(idx: number) {
+    const id = TOUR_STEPS_V2[idx]?.id;
+    if (!id) return;
+    if (id === "sample") {
+      setResult(null);
+      setGuardMessage(null);
+      await loadSampleData();
+    } else if (id === "join") {
+      setGuardMessage(null);
+      const ok = await loadJoinSample();
+      if (ok) {
+        const q = EXAMPLE_QUESTIONS[3];
+        setQuestion(q);
+        await ask(q);
+      }
+    } else if (id === "honest") {
+      setGuardMessage(null);
+      const q = "What was the weather like on Sunday?";
+      setQuestion(q);
+      await ask(q);
+    } else if (id === "guard") {
+      setGuardMessage(null);
+      try {
+        const r = await fetch(`${API}/query`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ sql: "DROP TABLE tips", read_only: true }),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          setGuardMessage(`Blocked live: ${j.detail || `HTTP ${r.status}`} — writes never execute`);
+        } else {
+          setGuardMessage("Unexpectedly allowed — guard may be off");
+        }
+      } catch (e: unknown) {
+        setGuardMessage(e instanceof Error ? `Offline demo: 400 · Read-only mode: DROP not allowed (${e.message})` : "Offline demo: 400 · Read-only mode: DROP not allowed");
+      }
+    } else {
+      setGuardMessage(null);
+      const q = EXAMPLE_QUESTIONS[id === "q1" ? 0 : id === "q2" ? 1 : 2];
+      setQuestion(q);
+      await ask(q);
+    }
   }
 
   async function tourNext() {
     if (actionRunning.current || loading || uploading) return;
     const next = tourIdx + 1;
-    if (next >= TOUR_STEPS.length) {
+    if (next >= TOUR_STEPS_V2.length) {
       setTourIdx(next);
-      setTourCaption(TOUR_DONE);
+      persistTour(true, next);
+      spotlight("tour-result");
       return;
     }
     actionRunning.current = true;
     try {
       setTourIdx(next);
-      setTourCaption(TOUR_STEPS[next].caption);
-      const action = TOUR_STEPS[next].action;
-      if (action === "sample") {
-        await loadSampleData();
-      } else {
-        const q = EXAMPLE_QUESTIONS[action === "q1" ? 0 : action === "q2" ? 1 : 2];
-        setQuestion(q);
-        await ask(q);
-      }
+      persistTour(true, next);
+      spotlight(TOUR_STEPS_V2[next].id === "sample" ? "tour-upload" : "tour-ask");
+      await runTourStep(next);
     } finally {
       actionRunning.current = false;
     }
+  }
+
+  async function tourGoto(idx: number) {
+    if (actionRunning.current || loading || uploading) return;
+    if (idx < 0 || idx >= TOUR_STEPS_V2.length) return;
+    actionRunning.current = true;
+    try {
+      setTourIdx(idx);
+      persistTour(true, idx);
+      spotlight(TOUR_STEPS_V2[idx].id === "sample" ? "tour-upload" : "tour-ask");
+      await runTourStep(idx);
+    } finally {
+      actionRunning.current = false;
+    }
+  }
+
+  async function tourBack() {
+    if (actionRunning.current || loading || uploading) return;
+    if (tourIdx <= 0) return;
+    await tourGoto(tourIdx - 1);
   }
 
   async function copySql() {
@@ -190,11 +271,41 @@ export default function Home() {
 
   const chartable = isChartable(result?.result ?? null);
   const busy = loading || uploading;
-  const tourFinished = tourActive && tourIdx >= TOUR_STEPS.length;
+  const tourFinished = tourActive && tourIdx >= TOUR_STEPS_V2.length;
+  const tourStep = tourActive && tourIdx >= 0 && tourIdx < TOUR_STEPS_V2.length ? TOUR_STEPS_V2[tourIdx] : null;
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const tourParam = params.get("tour");
+    if (!tourParam || tourActive) return;
+    if (tourParam === "auto") {
+      startTour();
+      return;
+    }
+    const m = /^step-(\d+)$/.exec(tourParam);
+    if (m) {
+      const idx = Math.min(TOUR_STEPS_V2.length - 1, Math.max(0, parseInt(m[1], 10) - 1));
+      setTourActive(true);
+      setTab("demo");
+      setTourIdx(idx);
+      persistTour(true, idx);
+      runTourStep(idx).catch(() => undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <main style={page}>
-      <Hero backendOk={backendOk} onDemo={() => setTab("demo")} onHow={() => setTab("pipeline")} apiUrl={API} />
+      <Hero
+        backendOk={backendOk}
+        onDemo={() => {
+          setTab("demo");
+          if (!tourActive) startTour();
+        }}
+        onHow={() => setTab("pipeline")}
+        apiUrl={API}
+      />
       <StatsGrid tablesCount={backendOk ? tables.length : null} />
 
       <nav style={tabBar} role="tablist" aria-label="DataPilot sections">
@@ -219,7 +330,26 @@ export default function Home() {
 
       {tab === "demo" && (
         <div key="demo">
-          <section className="fade-up lift" style={card} aria-label="Upload CSV">
+          <section style={card} aria-label="What this does">
+            <h2 style={h2}>What this does, in 10 seconds</h2>
+            <p style={hint}>
+              You ask a plain-English question about a CSV. The agent writes SQL, runs it, and
+              shows the SQL next to the answer. Real example from the sample data:
+            </p>
+            <p style={{ ...hint, color: "var(--text)", fontWeight: 700 }}>
+              “Average tip per day, highest first.”
+            </p>
+            <pre style={pre}>{`SELECT day, AVG(tip) AS avg_tip
+FROM tips
+GROUP BY day
+ORDER BY avg_tip DESC;`}</pre>
+            <p style={meta}>→ bar chart: Sun 3.26 · Sat 2.99 · Thur 2.77 · Fri 2.73 · Attempts: 1, audited</p>
+            <p style={hint}>
+              No server needed to read this — start one above to run it live, or take the guided tour below.
+            </p>
+          </section>
+          <WhyNotHardcoded />
+          <section id="tour-upload" className="fade-up lift" style={card} aria-label="Upload CSV">
             <h2 style={h2}>Upload a CSV — or skip it, the sample is built in</h2>
             <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
               <input
@@ -244,34 +374,25 @@ export default function Home() {
             {notice && <p style={noticeStyle}>{notice}</p>}
           </section>
 
-          <section className="fade-up lift" style={{ ...card, animationDelay: "80ms" }} aria-label="Ask a question">
-            <h2 style={h2}>Ask a question — or take the guided tour</h2>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-              {!tourActive ? (
-                <button onClick={startTour} disabled={busy} style={btnTour} title="4 steps, you set the pace">
-                  Take the guided tour (4 steps, your pace)
-                </button>
-              ) : (
-                <>
-                  <button onClick={tourNext} disabled={busy} style={btnTour}>
-                    {tourFinished ? "Tour finished ✓" : tourIdx === -1 ? "Start step 1 →" : tourIdx >= TOUR_STEPS.length - 1 ? "Finish →" : `Next: step ${tourIdx + 2} →`}
-                  </button>
-                  <button onClick={exitTour} style={btnStop}>
-                    Exit tour
-                  </button>
-                </>
-              )}
-            </div>
-            {tourCaption && (
-              <div style={tourBox} aria-live="polite">
-                <div style={dots}>
-                  {TOUR_STEPS.map((_, n) => (
-                    <span key={n} style={{ ...dot, background: tourIdx >= n ? "var(--accent)" : "#2a3350" }} />
-                  ))}
-                </div>
-                <p style={{ ...hint, margin: "8px 0 0", color: "var(--text)" }}>{tourCaption}</p>
-              </div>
-            )}
+          <GuidedWalkthrough
+            active={tourActive}
+            stepIdx={tourIdx}
+            total={TOUR_STEPS_V2.length}
+            step={tourStep}
+            finished={tourFinished}
+            busy={busy}
+            backendOk={backendOk}
+            notice={notice}
+            result={result}
+            guardMessage={guardMessage}
+            onNext={tourFinished ? exitTour : tourNext}
+            onBack={tourBack}
+            onExit={exitTour}
+            onStart={startTour}
+            onGoto={tourGoto}
+          />
+          <section id="tour-ask" className="fade-up lift" style={{ ...card, animationDelay: "80ms" }} aria-label="Ask a question">
+            <h2 style={h2}>Ask your own question</h2>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
               {EXAMPLE_QUESTIONS.map((q) => (
                 <button
@@ -311,7 +432,7 @@ export default function Home() {
           )}
 
           {result && !loading && (
-            <section className="fade-up" style={card} aria-live="polite" aria-label="Answer">
+            <section id="tour-result" className="fade-up" style={card} aria-live="polite" aria-label="Answer">
               <h2 style={h2}>Result</h2>
               {result.error && <p style={errorStyle}>{result.error}</p>}
               {result.sql && (
@@ -360,6 +481,11 @@ export default function Home() {
               Every question travels the same path. Each stage is a small, named unit you can
               read, test, and swap — the file that owns it is on every card.
             </p>
+            <img
+              src="/architecture.svg"
+              alt="DataPilot architecture: question to UI to FastAPI to agent loop to DuckDB, with LiteLLM routing"
+              style={{ width: "100%", borderRadius: 10, border: "1px solid var(--border)", marginBottom: 16 }}
+            />
             <PipelineReplay lastRun={result} />
           </section>
 
@@ -375,7 +501,7 @@ export default function Home() {
             )}
           </section>
 
-          <section className="fade-up lift" style={{ ...card, animationDelay: "160ms" }}>
+          <section style={card}>
             <h2 style={h2}>Two designed behaviors worth knowing</h2>
             <div style={twoCol}>
               <div style={miniCard}>
@@ -393,6 +519,30 @@ export default function Home() {
                 </p>
               </div>
             </div>
+          </section>
+
+          <section style={card}>
+            <h2 style={h2}>Where this pattern fits</h2>
+            <p style={hint}>
+              The same loop works anywhere people ask questions of tabular data and need receipts.
+            </p>
+            <div style={twoCol}>
+              <div style={miniCard}>
+                <strong>CSV analytics for non-technical teams</strong>
+                <p style={hint}>
+                  Upload exports, ask in plain English, share the SQL and chart together.
+                </p>
+              </div>
+              <div style={miniCard}>
+                <strong>Support and ops checks</strong>
+                <p style={hint}>
+                  Read-only queries with an audit trail: what ran, what failed, what it cost.
+                </p>
+              </div>
+            </div>
+            <p style={hint}>
+              Honest limit: the full schema goes in the prompt, so very wide schemas need retrieval first.
+            </p>
           </section>
         </div>
       )}
@@ -462,9 +612,9 @@ const btnPrimarySm: React.CSSProperties = {
   padding: "8px 16px",
   marginLeft: 12,
   borderRadius: 10,
-  border: "none",
-  background: "linear-gradient(90deg, var(--accent), var(--accent-2))",
-  color: "#fff",
+  border: "1px solid var(--accent)",
+  background: "var(--accent)",
+  color: "#0c0f14",
   cursor: "pointer",
   fontWeight: 700,
   fontSize: 14,
@@ -473,9 +623,9 @@ const btnPrimarySm: React.CSSProperties = {
 const btnGhost: React.CSSProperties = {
   padding: "4px 10px",
   borderRadius: 8,
-  border: "1px solid var(--accent)",
+  border: "1px solid var(--border)",
   background: "transparent",
-  color: "#7ea6f8",
+  color: "var(--text)",
   cursor: "pointer",
   fontWeight: 600,
   fontSize: 13,
@@ -484,9 +634,9 @@ const btnGhost: React.CSSProperties = {
 const btnTour: React.CSSProperties = {
   padding: "10px 18px",
   borderRadius: 10,
-  border: "none",
-  background: "linear-gradient(90deg, #10b981, var(--accent))",
-  color: "#fff",
+  border: "1px solid var(--accent)",
+  background: "var(--accent)",
+  color: "#0c0f14",
   cursor: "pointer",
   fontWeight: 700,
   fontSize: 14,
@@ -501,7 +651,8 @@ const btnStop: React.CSSProperties = {
 
 const tourBox: React.CSSProperties = {
   background: "#0b0f1a",
-  border: "1px solid #3f5da8",
+  border: "1px solid var(--border)",
+  borderTop: "2px solid var(--accent)",
   borderRadius: 10,
   padding: "12px 14px",
   marginBottom: 12,

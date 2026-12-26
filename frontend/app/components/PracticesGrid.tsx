@@ -19,7 +19,7 @@ const PRACTICES = [
   },
   {
     title: "Pure, tested helpers",
-    where: "backend/tests/ — 14 tests",
+    where: "backend/tests/ — 62 tests",
     why: "SQL extraction, table-name sanitizing, and the read-only guard are pure functions with fixtures — fast, deterministic, CI-gated on every push.",
     example: 'test_extract_sql.py excerpt:\nassert extract_sql("```sql\\nSELECT 1\\n```") == "SELECT 1"',
   },
@@ -97,7 +97,7 @@ const ex: React.CSSProperties = {
   overflowX: "auto",
   fontSize: 12,
   border: "1px solid var(--border)",
-  borderLeft: "3px solid var(--accent)",
+  borderTop: "2px solid var(--accent)",
   lineHeight: 1.6,
   margin: "10px 0 0",
   whiteSpace: "pre-wrap",
