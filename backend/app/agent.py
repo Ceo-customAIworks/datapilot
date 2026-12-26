@@ -55,7 +55,6 @@ def ask_with_agent(
                 f"Question: {question}\n\n"
                 "Write the SQL query."
             )
-            system = SYSTEM_PROMPT
         else:
             user_msg = REPAIR_PROMPT.format(
                 question=question,
@@ -63,10 +62,9 @@ def ask_with_agent(
                 error=last_error,
                 schema=schema,
             )
-            system = SYSTEM_PROMPT
 
         try:
-            resp = complete(system, user_msg, model=model)
+            resp = complete(SYSTEM_PROMPT, user_msg, model=model)
         except Exception as e:
             log.exception("LLM call failed on attempt %d", attempt)
             return {

@@ -22,8 +22,8 @@ logging.basicConfig(
 )
 log = logging.getLogger("datapilot")
 
-DATA_DIR = Path("data")
-DATA_DIR.mkdir(exist_ok=True)
+DATA_DIR = Path(os.getenv("DATA_DIR", "data"))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 db = Database(str(DATA_DIR / "datapilot.duckdb"))
 
@@ -45,7 +45,7 @@ app.add_middleware(
 class QueryRequest(BaseModel):
     sql: str
     limit: int = 1000
-    read_only: bool = False
+    read_only: bool = True  # writes require an explicit opt-in
 
 
 class AskRequest(BaseModel):
@@ -85,11 +85,19 @@ def describe_table(name: str) -> dict:
         raise HTTPException(400, str(e))
 
 
+def _max_upload_bytes() -> int:
+    return int(os.getenv("MAX_UPLOAD_MB", "50")) * 1024 * 1024
+
+
 @app.post("/upload")
 async def upload(file: UploadFile = File(...)) -> dict:
+    cap = _max_upload_bytes()
+    data = await file.read(cap + 1)
+    if len(data) > cap:
+        raise HTTPException(413, f"File too large — max {cap // (1024 * 1024)} MB")
     table_name = _table_name_from_filename(file.filename or "upload.csv")
     csv_path = DATA_DIR / f"{uuid.uuid4()}.csv"
-    csv_path.write_bytes(await file.read())
+    csv_path.write_bytes(data)
     try:
         info = db.load_csv(table_name, str(csv_path))
     except Exception as e:
@@ -115,5 +123,7 @@ def ask(req: AskRequest) -> dict:
     try:
         return ask_with_agent(req.question, db, model=req.model)
     except Exception as e:
-        log.exception("Agent failed")
-        raise HTTPException(502, f"Agent failed: {e}")
+        log.exception("Agent failed: %s", e)
+        raise HTTPException(
+            502, "Agent failed — see server logs (is the LLM key set and reachable?)"
+        )
