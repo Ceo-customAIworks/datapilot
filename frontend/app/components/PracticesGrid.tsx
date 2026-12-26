@@ -19,7 +19,7 @@ const PRACTICES = [
   },
   {
     title: "Pure, tested helpers",
-    where: "backend/tests/ — 62 tests",
+    where: "backend/tests/ — 56 tests",
     why: "SQL extraction, table-name sanitizing, and the read-only guard are pure functions with fixtures — fast, deterministic, CI-gated on every push.",
     example: 'test_extract_sql.py excerpt:\nassert extract_sql("```sql\\nSELECT 1\\n```") == "SELECT 1"',
   },

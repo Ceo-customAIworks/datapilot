@@ -108,7 +108,7 @@ for the full guard diagram and security notes.
 | 12-factor config — all secrets/cli via env, example file committed, real `.env` gitignored | `backend/.env.example`, `.gitignore` |
 | Defense in depth — prompt forbids writes *and* code rejects them | `app/nl2sql.py` (prompt), `app/db.py` (`_FORBIDDEN`) |
 | Typed API contracts with auto docs | `app/main.py` (FastAPI + Pydantic, `/docs`) |
-| Pure, unit-tested helpers (SQL extraction, table guards) | `backend/tests/` (62 tests, fixtures in `tests/fixtures/`) |
+| Pure, unit-tested helpers (SQL extraction, table guards) | `backend/tests/` (56 tests, fixtures in `tests/fixtures/`) |
 | Structured logging of failures with SQL attached | `app/agent.py`, `app/main.py` |
 | CI on every push/PR: lint (`ruff`) + tests (`pytest`) | `.github/workflows/ci.yml` |
 | Single-command workflows (`install`, `dev`, `test`, `lint`, `smoke`) | `Makefile`, `scripts/smoke.sh` |
@@ -156,7 +156,7 @@ datapilot/
 │   │   ├── nl2sql.py    # schema context, system prompt, SQL extraction
 │   │   ├── llm.py       # LiteLLM wrapper + metrics (model-agnostic)
 │   │   └── db.py        # DuckDB layer + read-only guard
-│   ├── tests/           # pytest: db layer + SQL extraction (62 tests)
+│   ├── tests/           # pytest: db layer + SQL extraction (56 tests)
 │   └── requirements*.txt
 ├── frontend/            # Next.js 14 demo UI (upload → ask → SQL + table)
 ├── demo-data/tips.csv   # 244-row demo dataset (works offline for upload/query)

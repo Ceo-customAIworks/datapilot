@@ -11,7 +11,7 @@ export default function StatsGrid({ tablesCount }: Props) {
         <div style={label}>Tables loaded</div>
       </div>
       <div className="lift" style={card}>
-        <div style={value}>62</div>
+        <div style={value}>56</div>
         <div style={label}>Backend tests · pytest + CI</div>
       </div>
       <div className="lift" style={card}>
