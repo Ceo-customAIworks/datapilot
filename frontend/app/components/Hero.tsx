@@ -60,7 +60,7 @@ export default function Hero({ backendOk, onDemo, onHow, apiUrl }: Props) {
           ))}
         </div>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16 }}>
-          <button onClick={onDemo} style={btnPrimary}>Run the 60-sec demo</button>
+          <button onClick={onDemo} style={btnPrimary}>Start the guided tour</button>
           <button onClick={onHow} style={btnGhost}>See how it works</button>
           <a style={{ ...btnGhost, textDecoration: "none" }} href={`${apiUrl}/docs`} target="_blank" rel="noreferrer">
             API docs
