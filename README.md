@@ -1,20 +1,27 @@
 # <img src="docs/icon.svg" width="32" height="32" alt="DataPilot mark" /> DataPilot
 
-Natural-language → SQL for any CSV. Ask a question in plain English, get back the
-exact SQL, the result table, and the metrics behind it — powered by a
-self-correcting agent loop, not a one-shot prompt.
+**Plain English → audited SQL for any CSV — for anyone who has data and
+questions but doesn't write SQL.** Upload a spreadsheet, ask like a human,
+get back the exact SQL, the result table, and every step the agent took.
+Never a black-box answer.
+
+**Why it's worth 60 seconds:** most text-to-SQL is one-shot and hallucinates
+columns. DataPilot feeds the database's *own error back* to the model and
+retries (max 3 attempts, all logged), declines unanswerable questions instead
+of inventing queries, and blocks writes in code — not just in the prompt.
+
+🎬 [Watch the 60-second tour](docs/demo.mp4) · 🚀 [Run it yourself](#start-it-pick-one)
+in three commands · 📖 [How it works](#how-it-works-the-method)
 
 [![CI](https://github.com/Ceo-customAIworks/datapilot/actions/workflows/ci.yml/badge.svg)](https://github.com/Ceo-customAIworks/datapilot/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11+-blue.svg)
 ![Next.js](https://img.shields.io/badge/frontend-Next.js_14-black.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
-> **Recruiters / reviewers:** run the **[60-second demo](DEMO.md)** — upload
-> `demo-data/tips.csv`, click an example question, and watch SQL stream back with
-> its result. No API key needed to explore the UI and the read-only `/query` API
-> (an LLM key is only needed for `/ask`).
-
-> **Demo recording:** I couldn't screen-record in this environment, so there's no GIF yet. To record one yourself, run `./run.sh`, open `http://localhost:3000`, click “Take the guided tour (5 steps, your pace),” and capture with Loom, OBS, or your browser's built-in recorder. The tour clicks through upload → three example questions → join → honesty test automatically.
+> **Reviewers:** open the [60-second demo](DEMO.md) — upload
+> `demo-data/tips.csv`, click an example question, and watch SQL stream back
+> with its result. No API key needed to explore the UI and the read-only
+> `/query` API (an LLM key is only needed for `/ask`).
 
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Ceo-customAIworks/datapilot)
 

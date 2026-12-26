@@ -48,6 +48,9 @@ def ask_with_agent(
     last_sql = ""
     last_error = ""
 
+    # The repair prompt carries the database's verbatim error: it names the real
+    # column/type, which is the highest-signal token for the fix. Every attempt
+    # is returned to the caller — the audit trail is the product, not exhaust.
     for attempt in range(1, max_attempts + 1):
         if attempt == 1:
             user_msg = (

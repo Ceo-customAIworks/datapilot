@@ -43,6 +43,7 @@ _SQL_FENCE_RE = re.compile(r"```(?:sql)?\s*(.*?)```", re.DOTALL | re.IGNORECASE)
 
 
 def extract_sql(text: str) -> str:
+    # Models wrap SQL in fences despite being told not to. Parse, don't trust.
     text = text.strip()
     m = _SQL_FENCE_RE.search(text)
     if m:
@@ -51,5 +52,7 @@ def extract_sql(text: str) -> str:
 
 
 def is_cannot_answer(sql: str) -> bool:
+    # The sentinel is a SQL comment so that even if it ever reached the
+    # executor, it runs as a no-op instead of a query. Declining is safe.
     upper = sql.upper()
     return "CANNOT_ANSWER" in upper and upper.lstrip().startswith("--")

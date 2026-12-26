@@ -45,6 +45,8 @@ app.add_middleware(
 class QueryRequest(BaseModel):
     sql: str
     limit: int = 1000
+    # Default-deny lives here, not in the prompt: model output is untrusted
+    # input, so writes stay off unless a human explicitly opts in per call.
     read_only: bool = True  # writes require an explicit opt-in
 
 

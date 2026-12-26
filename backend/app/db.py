@@ -65,6 +65,8 @@ def _strip_comments(sql: str) -> str:
 
 def _split_statements(sql: str) -> list[str]:
     """Split on top-level ';' (outside string literals and quoted identifiers)."""
+    # A ';' inside 'a;b' must not count as a second statement (false positive),
+    # while 'SELECT 1; DROP TABLE t' must (the actual attack). Scan, don't regex.
     stmts: list[str] = []
     buf: list[str] = []
     i, n = 0, len(sql)
