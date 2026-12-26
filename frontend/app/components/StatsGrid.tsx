@@ -1,21 +1,27 @@
+import CountUp from "./CountUp";
+
 type Props = { tablesCount: number | null };
 
 /** Four headline numbers: live table count plus project proof points. */
 export default function StatsGrid({ tablesCount }: Props) {
-  const stats = [
-    { k: "Tables loaded", v: tablesCount == null ? "—" : String(tablesCount) },
-    { k: "Tests passing", v: "14 / 14" },
-    { k: "Self-repair", v: "≤ 3 attempts" },
-    { k: "Write guard", v: "read-only" },
-  ];
   return (
     <div className="fade-up" style={{ ...grid, animationDelay: "90ms" }}>
-      {stats.map((s) => (
-        <div key={s.k} className="lift" style={card}>
-          <div style={value}>{s.v}</div>
-          <div style={label}>{s.k}</div>
-        </div>
-      ))}
+      <div className="lift" style={card}>
+        <div style={value}>{tablesCount == null ? "—" : <CountUp value={tablesCount} />}</div>
+        <div style={label}>Tables loaded</div>
+      </div>
+      <div className="lift" style={card}>
+        <div style={value}>56</div>
+        <div style={label}>Backend tests · pytest + CI</div>
+      </div>
+      <div className="lift" style={card}>
+        <div style={value}>≤ 3</div>
+        <div style={label}>Self-repair attempts</div>
+      </div>
+      <div className="lift" style={card}>
+        <div style={value}>read-only</div>
+        <div style={label}>Write guard</div>
+      </div>
     </div>
   );
 }

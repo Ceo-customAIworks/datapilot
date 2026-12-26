@@ -48,6 +48,9 @@ def ask_with_agent(
     last_sql = ""
     last_error = ""
 
+    # The repair prompt carries the database's verbatim error: it names the real
+    # column/type, which is the highest-signal token for the fix. Every attempt
+    # is returned to the caller — the audit trail is the product, not exhaust.
     for attempt in range(1, max_attempts + 1):
         if attempt == 1:
             user_msg = (
@@ -55,7 +58,6 @@ def ask_with_agent(
                 f"Question: {question}\n\n"
                 "Write the SQL query."
             )
-            system = SYSTEM_PROMPT
         else:
             user_msg = REPAIR_PROMPT.format(
                 question=question,
@@ -63,10 +65,9 @@ def ask_with_agent(
                 error=last_error,
                 schema=schema,
             )
-            system = SYSTEM_PROMPT
 
         try:
-            resp = complete(system, user_msg, model=model)
+            resp = complete(SYSTEM_PROMPT, user_msg, model=model)
         except Exception as e:
             log.exception("LLM call failed on attempt %d", attempt)
             return {

@@ -1,18 +1,27 @@
-# DataPilot
+# <img src="docs/icon.svg" width="32" height="32" alt="DataPilot mark" /> DataPilot
 
-Natural-language → SQL for any CSV. Ask a question in plain English, get back the
-exact SQL, the result table, and the metrics behind it — powered by a
-self-correcting agent loop, not a one-shot prompt.
+**Plain English → audited SQL for any CSV — for anyone who has data and
+questions but doesn't write SQL.** Upload a spreadsheet, ask like a human,
+get back the exact SQL, the result table, and every step the agent took.
+Never a black-box answer.
+
+**Why it's worth 60 seconds:** most text-to-SQL is one-shot and hallucinates
+columns. DataPilot feeds the database's *own error back* to the model and
+retries (max 3 attempts, all logged), declines unanswerable questions instead
+of inventing queries, and blocks writes in code — not just in the prompt.
+
+🎬 [Watch the 60-second tour](docs/demo.mp4) · 🚀 [Run it yourself](#start-it-pick-one)
+in three commands · 📖 [How it works](#how-it-works-the-method)
 
 [![CI](https://github.com/Ceo-customAIworks/datapilot/actions/workflows/ci.yml/badge.svg)](https://github.com/Ceo-customAIworks/datapilot/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11+-blue.svg)
 ![Next.js](https://img.shields.io/badge/frontend-Next.js_14-black.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
-> **Recruiters / reviewers:** run the **[60-second demo](DEMO.md)** — upload
-> `demo-data/tips.csv`, click an example question, and watch SQL stream back with
-> its result. No API key needed to explore the UI and the read-only `/query` API
-> (an LLM key is only needed for `/ask`).
+> **Reviewers:** open the [60-second demo](DEMO.md) — upload
+> `demo-data/tips.csv`, click an example question, and watch SQL stream back
+> with its result. No API key needed to explore the UI and the read-only
+> `/query` API (an LLM key is only needed for `/ask`).
 
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Ceo-customAIworks/datapilot)
 
@@ -46,7 +55,36 @@ this automatically for the non-Docker path.
 
 ## How it works (the method)
 
-Textbook NL-to-SQL pipeline, each step isolated and testable:
+Textbook NL-to-SQL pipeline, each step isolated and testable — see the full flow in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md):
+
+```mermaid
+stateDiagram-v2
+    [*] --> BuildSchema: Question arrives
+    BuildSchema --> GenerateSQL: system prompt + schema
+    GenerateSQL --> ExtractSQL: strip markdown fences
+    
+    state ExtractSQL <<choice>>
+    ExtractSQL --> EmptySQL: empty output
+    ExtractSQL --> CannotAnswer: -- CANNOT_ANSWER
+    ExtractSQL --> RunSQL: valid SQL
+    
+    EmptySQL --> GenerateSQL: retry (attempt < 3)
+    CannotAnswer --> [*]: honest decline, no SQL run
+    
+    RunSQL --> Success: query runs clean
+    RunSQL --> RepairSQL: database error
+    
+    state RepairSQL <<choice>>
+    RepairSQL --> GenerateSQL: feed error + SQL + schema back
+    RepairSQL --> [*]: max 3 attempts reached → return failure
+    
+    Success --> [*]: return SQL + rows + attempts + metrics
+    
+    note right of GenerateSQL: LiteLLM routes to<br/>any model via DATAPILOT_MODEL
+    note right of RunSQL: Thread-safe, comment-stripped guard
+```
+
+**Stage-by-stage:**
 
 1. **Schema retrieval** — `build_schema_context()` dumps every table's columns,
    types, row counts, and 3 sample rows into the prompt. Sample rows matter:
@@ -65,7 +103,24 @@ Textbook NL-to-SQL pipeline, each step isolated and testable:
 6. **Metrics** — model name, prompt/completion tokens, and latency are recorded
    per attempt, so approaches can be compared instead of vibes-checked.
 
-Details and trade-offs: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+Security: `POST /query` is read-only by default; writes require an explicit opt-in.
+The guard strips comments before checking, so `-- c\nDROP TABLE t` and
+`SELECT 1; DROP TABLE t` cannot bypass it. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+for the full guard diagram and security notes.
+
+## Case study in brief
+
+**Problem:** ad-hoc CSV questions can't be hardcoded — every new column,
+table, and phrasing needs a new template, so non-technical teams wait on
+tickets. **Constraints:** solo build, demo must run on a laptop, answers
+must be auditable. **Key decision:** a hybrid pipeline — the model does
+only the fuzzy step (language → SQL) while deterministic code parses,
+guards, executes, repairs, and audits (five verifiable stages, one fuzzy
+one). Given up: full schema in the prompt, so ~10+ wide tables will need
+retrieval (roadmap, stated openly). **Result:** 244 bills grouped, 46
+large parties, top-5 bills, zero-config JOIN at Engineering 96750.0,
+honest declines, blocked writes — 56 tests, CI-gated, live numbers in
+[`docs/TALKTRACK.md`](docs/TALKTRACK.md).
 
 ## Engineering best practices on display
 
@@ -74,7 +129,7 @@ Details and trade-offs: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 | 12-factor config — all secrets/cli via env, example file committed, real `.env` gitignored | `backend/.env.example`, `.gitignore` |
 | Defense in depth — prompt forbids writes *and* code rejects them | `app/nl2sql.py` (prompt), `app/db.py` (`_FORBIDDEN`) |
 | Typed API contracts with auto docs | `app/main.py` (FastAPI + Pydantic, `/docs`) |
-| Pure, unit-tested helpers (SQL extraction, table guards) | `backend/tests/` (14 tests, fixtures in `tests/fixtures/`) |
+| Pure, unit-tested helpers (SQL extraction, table guards) | `backend/tests/` (56 tests, fixtures in `tests/fixtures/`) |
 | Structured logging of failures with SQL attached | `app/agent.py`, `app/main.py` |
 | CI on every push/PR: lint (`ruff`) + tests (`pytest`) | `.github/workflows/ci.yml` |
 | Single-command workflows (`install`, `dev`, `test`, `lint`, `smoke`) | `Makefile`, `scripts/smoke.sh` |
@@ -122,7 +177,7 @@ datapilot/
 │   │   ├── nl2sql.py    # schema context, system prompt, SQL extraction
 │   │   ├── llm.py       # LiteLLM wrapper + metrics (model-agnostic)
 │   │   └── db.py        # DuckDB layer + read-only guard
-│   ├── tests/           # pytest: db layer + SQL extraction (14 tests)
+│   ├── tests/           # pytest: db layer + SQL extraction (56 tests)
 │   └── requirements*.txt
 ├── frontend/            # Next.js 14 demo UI (upload → ask → SQL + table)
 ├── demo-data/tips.csv   # 244-row demo dataset (works offline for upload/query)
