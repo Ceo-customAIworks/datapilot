@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DataPilot — English in, audited SQL out</title>
+  <link rel="stylesheet" href="https://revealjs.com/css/reveal.css" />
+  <link rel="stylesheet" href="https://revealjs.com/css/theme/dark.css" />
+  <style>
+    :root {
+      --accent: #7ea6f8;
+      --panel: #0f1420;
+      --border: #333c56;
+      --text: #c9d1e3;
+      --muted: #8b97ad;
+      --green: #22c55e;
+      --red: #ef4444;
+    }
+    .reveal h1, .reveal h2, .reveal h3 {
+      color: var(--text);
+      text-transform: none;
+      letter-spacing: -0.5px;
+    }
+    .reveal p {
+      color: var(--muted);
+      font-size: 1.1rem;
+      line-height: 1.6;
+    }
+    .reveal .slide-background {
+      background: #0b0f1a;
+    }
+    .reveal .slides section {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+    }
+    .code {
+      font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.85rem;
+      background: #0b0f1a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      overflow-x: auto;
+      color: #d4d4d4;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      margin: 2px 4px;
+    }
+    .badge-green { background: var(--green); color: #000; }
+    .badge-blue { background: var(--accent); color: #0c0f14; }
+    .badge-gray { background: #222633; color: var(--muted); }
+    .footer {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 16px;
+      border-top: 1px solid var(--border);
+      padding-top: 8px;
+    }
+    .two-col {
+      display: flex;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+    .col { flex: 1; min-width: 260px; }
+    .card {
+      background: #0b0f1a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 12px;
+    }
+    .diagram {
+      background: #0b0f1a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-top: 12px;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="reveal">
+    <div class="slides">
+
+      <!-- Slide 1: Title -->
+      <section>
+        <h1>DataPilot</h1>
+        <p style="font-size: 1.5rem; margin-top: 8px;">Natural language → audited SQL for any CSV</p>
+        <div style="margin-top: 24px;">
+          <span class="badge badge-green">Self-correcting agent</span>
+          <span class="badge badge-blue">Read-only by default</span>
+          <span class="badge badge-gray">DuckDB · FastAPI · LiteLLM</span>
+          <span class="badge badge-gray">Next.js 14 · TypeScript</span>
+        </div>
+        <div class="footer">
+          Ask your CSVs anything · watch the agent write SQL, fix its own mistakes, and show every step · <a href="http://localhost:8000/docs" target="_blank">API docs</a>
+        </div>
+      </section>
+
+      <!-- Slide 2: The problem -->
+      <section>
+        <h2>Most text-to-SQL is one-shot — and hallucinates</h2>
+        <div class="two-col">
+          <div class="col">
+            <div class="card">
+              <p><strong>One-shot prompt:</strong> “Write SQL for this question.”</p>
+              <p>Model invents columns that don’t exist → query fails → user gets an error, no receipt, no path to recovery.</p>
+            </div>
+          </div>
+          <div class="col">
+            <div class="card">
+              <p><strong>DataPilot’s answer:</strong> a self-correcting loop.</p>
+              <p>Failed SQL + database error + schema go back to the model for repair — up to 3 attempts, all logged and auditable.</p>
+            </div>
+          </div>
+        </div>
+        <div class="footer">Slide 2 of 8</div>
+      </section>
+
+      <!-- Slide 3: How it works -->
+      <section>
+        <h2>How it works — six stages, one auditable answer</h2>
+        <div class="diagram">
+          <details>
+            <summary style="cursor:pointer; color: var(--accent); font-weight: 700;">▶ View self-correction loop diagram</summary>
+            <pre style="margin-top: 8px; font-size: 0.7rem; max-height: 420px; overflow: auto;">stateDiagram-v2
+  [*] --> BuildSchema: Question arrives
+  BuildSchema --> GenerateSQL: system prompt + schema
+  GenerateSQL --> ExtractSQL: strip markdown fences
+  state ExtractSQL &lt;&lt;choice&gt;&gt;
+  ExtractSQL --> EmptySQL: empty output
+  ExtractSQL --> CannotAnswer: -- CANNOT_ANSWER
+  ExtractSQL --> RunSQL: valid SQL
+  EmptySQL --> GenerateSQL: retry (attempt &lt; 3)
+  CannotAnswer --> [*]: honest decline, no SQL run
+  RunSQL --> Success: query runs clean
+  RunSQL --> RepairSQL: database error
+  state RepairSQL &lt;&lt;choice&gt;&gt;
+  RepairSQL --> GenerateSQL: feed error + SQL + schema back
+  RepairSQL --> [*]: max 3 attempts reached → return failure
+  Success --> [*]: return SQL + rows + attempts + metrics</pre>
+          </details>
+        </div>
+        <div class="two-col" style="margin-top: 16px;">
+          <div class="col">
+            <div class="card">
+              <strong>1. Schema retrieval</strong> — every table's columns, types, row counts, 3 sample rows
+            </div>
+            <div class="card">
+              <strong>2. Constrained generation</strong> — DuckDB dialect, no writes, LIMIT 1000
+            </div>
+            <div class="card">
+              <strong>3. SQL extraction</strong> — strips markdown fences, trailing semicolons
+            </div>
+          </div>
+          <div class="col">
+            <div class="card">
+              <strong>4. Guarded execution</strong> — read-only regex, comment-stripped, single statement
+            </div>
+            <div class="card">
+              <strong>5. Self-correction</strong> — error fed back to model, max 3 attempts
+            </div>
+            <div class="card">
+              <strong>6. Auditable answer</strong> — SQL, rows, attempts, model, latency, tokens
+            </div>
+          </div>
+        </div>
+        <div class="footer">Full diagrams: <a href="docs/ARCHITECTURE.md" target="_blank">docs/ARCHITECTURE.md</a></div>
+      </section>
+
+      <!-- Slide 4: Security / guardrails -->
+      <section>
+        <h2>Security — writes never execute</h2>
+        <p style="margin-bottom: 16px;">Defense in depth: the system prompt forbids writes <em>and</em> code rejects them.</p>
+        <div class="two-col">
+          <div class="col">
+            <div class="card">
+              <p><strong>POST /query is read-only by default.</strong></p>
+              <p class="code">read_only: bool = True</p>
+              <p>Writes require an explicit <code>read_only: false</code> opt-in.</p>
+            </div>
+            <div class="card">
+              <p><strong>Guard strips comments first</strong>, so these cannot bypass it:</p>
+              <ul style="color: var(--muted); font-size: 0.9rem;">
+                <li><code>-- c\nDROP TABLE t</code></li>
+                <code>/* c */ DELETE FROM t</code>
+                <li><code>SELECT 1; DROP TABLE t</code></li>
+              </ul>
+            </div>
+          </div>
+          <div class="col">
+            <div class="card">
+              <p><strong>Expanded keyword blocklist:</strong> INSERT, UPDATE, DELETE, DROP, ALTER, CREATE, TRUNCATE, MERGE, REPLACE, ATTACH, DETACH, COPY, EXPORT, INSTALL, LOAD</p>
+            </div>
+            <div class="card">
+              <p><strong>Single-statement enforcement + thread-safe DuckDB connection.</strong></p>
+            </div>
+          </div>
+        </div>
+        <div class="footer">Try it: <code>POST /query</code> with <code>{"sql": "DROP TABLE tips"}</code> → 400</div>
+      </section>
+
+      <!-- Slide 5: Honest failure modes -->
+      <section>
+        <h2>Honest failure modes — CANNOT_ANSWER</h2>
+        <p style="margin-bottom: 16px;">Unanswerable questions return a sentinel instead of a hallucinated query. Declining is designed behavior.</p>
+        <div class="two-col">
+          <div class="col">
+            <div class="card">
+              <p><strong>Question:</strong> “What was the weather like on Sunday?”</p>
+              <p><strong>Answer:</strong></p>
+              <p class="code">-- CANNOT_ANSWER: no weather data in schema</p>
+            </div>
+          </div>
+          <div class="col">
+            <div class="card">
+              <p><strong>Why it matters:</strong> no fake SQL, no wrong numbers, no silent data corruption.</p>
+              <p>Every attempt is logged with model, latency, and token counts — comparison beats vibes.</p>
+            </div>
+          </div>
+        </div>
+        <div class="footer">Tour step 5: “the honesty test”</div>
+      </section>
+
+      <!-- Slide 6: Engineering best practices -->
+      <section>
+        <h2>Engineering best practices — traced to code</h2>
+        <div class="two-col">
+          <div class="col">
+            <div class="card">
+              <strong>12-factor config</strong><br/>
+              <span style="color: var(--muted); font-size: 0.9rem;">backend/.env.example + .gitignore</span>
+            </div>
+            <div class="card">
+              <strong>Defense in depth</strong><br/>
+              <span style="color: var(--muted); font-size: 0.9rem;">nl2sql.py (prompt) + db.py (guard)</span>
+            </div>
+            <div class="card">
+              <strong>Typed API contracts</strong><br/>
+              <span style="color: var(--muted); font-size: 0.9rem;">main.py — FastAPI + Pydantic, /docs</span>
+            </div>
+          </div>
+          <div class="col">
+            <div class="card">
+              <strong>Pure, tested helpers</strong><br/>
+              <span style="color: var(--muted); font-size: 0.9rem;">backend/tests/ — 62 tests, CI-gated</span>
+            </div>
+            <div class="card">
+              <strong>Sanitized identifiers</strong><br/>
+              <span style="color: var(--muted); font-size: 0.9rem;">main.py::_table_name_from_filename</span>
+            </div>
+            <div class="card">
+              <strong>Structured observability</strong><br/>
+              <span style="color: var(--muted); font-size: 0.9rem;">agent.py — logs SQL + error per attempt</span>
+            </div>
+          </div>
+        </div>
+        <div class="footer">CI runs lint + tests on every push</div>
+      </section>
+
+      <!-- Slide 7: Live demo -->
+      <section>
+        <h2>Live demo — 60 seconds</h2>
+        <div class="two-col">
+          <div class="col">
+            <div class="card">
+              <p><strong>1.</strong> Run <code>./run.sh</code> — backend :8000, frontend :3000</p>
+              <p><strong>2.</strong> Click “Load sample data (1 click)” — tips.csv (244 rows)</p>
+              <p><strong>3.</strong> Ask “Average tip per day, highest first.”</p>
+              <p><strong>4.</strong> Watch: SQL streams → bar chart → attempts timeline → audit trail</p>
+            </div>
+          </div>
+          <div class="col">
+            <div class="card">
+              <p><strong>Expected SQL:</strong></p>
+              <p class="code">SELECT day, AVG(tip) AS avg_tip<br/>FROM tips<br/>GROUP BY day<br/>ORDER BY avg_tip DESC;</p>
+              <p><strong>Expected result:</strong> Sun 3.26 · Sat 2.99 · Thur 2.77 · Fri 2.73 · Attempts: 1</p>
+            </div>
+          </div>
+        </div>
+        <div class="footer">Script: <a href="DEMO.md" target="_blank">DEMO.md</a> · UI: <code>http://localhost:3000</code></div>
+      </section>
+
+      <!-- Slide 8: Stack + next steps -->
+      <section>
+        <h2>Stack &amp; roadmap</h2>
+        <div class="two-col">
+          <div class="col">
+            <div class="card">
+              <strong>Backend:</strong> Python 3.11 · FastAPI · DuckDB · LiteLLM · Pydantic<br/><br/>
+              <strong>Frontend:</strong> Next.js 14 · React 18 · TypeScript<br/><br/>
+              <strong>Quality:</strong> pytest · ruff · GitHub Actions
+            </div>
+          </div>
+          <div class="col">
+            <div class="card">
+              <strong>Roadmap:</strong><br/>
+              • Postgres connector<br/>
+              • Schema retrieval for wide schemas<br/>
+              • Subprocess sandbox (replacing regex guard)<br/>
+              • Eval harness for model comparison
+            </div>
+          </div>
+        </div>
+        <div class="footer">
+          <strong>License:</strong> MIT · <a href="https://github.com/Ceo-customAIworks/datapilot" target="_blank">github.com/Ceo-customAIworks/datapilot</a>
+        </div>
+      </section>
+
+    </div>
+  </div>
+  <script src="https://revealjs.com/js/reveal.js"></script>
+  <script>
+    Reveal.initialize({
+      hash: true,
+      slideNumber: 'c / t',
+      controls: true,
+      progress: true,
+      center: true,
+      transition: 'slide',
+      width: 1100,
+      height: 700,
+      margin: 0.04,
+      minScale: 0.2,
+      maxScale: 2.0,
+    });
+  </script>
+</body>
+</html>

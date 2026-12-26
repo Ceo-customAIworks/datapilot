@@ -1,19 +1,23 @@
-# DataPilot — 60-second demo script
+# DataPilot — demo script (60 seconds + full scenario)
 
 For recruiters, hiring managers, and anyone evaluating this project. Total time:
-about a minute once the servers are up.
+about a minute once the servers are up — 5 minutes for the full three-act story.
 
-## The wiz-bang: 1-click guided tour (recommended)
+Full version with diagrams, verified SQL/results, and talking-point insights:
+[`docs/WALKTHROUGH.md`](docs/WALKTHROUGH.md). One-command full run (needs a
+live backend): `./scripts/demo_scenario.sh`.
 
-1. Open the UI, and in **Ask a question** click **▶ Play the full demo (~60 sec)**.
-2. The tour narrates itself with progress dots: it seeds 244 restaurant bills,
-   asks the money question (animated bar chart), then a filtered count, then a
-   top-5 table — each answer arriving with its SQL, attempts, model, and latency.
-3. Click **Stop tour** anytime to take over manually.
-4. Finish in the **Pipeline** tab: every stage that just fired is highlighted on
-   your actual run.
+## The wiz-bang: 1-click walkthrough (recommended)
 
-One main point, one golden path, payoff in under a minute — then hand over the
+1. Open the UI and click **Start the walkthrough →** (or open `?tour=auto` to auto-arm it).
+2. Tap **Next** through 7 steps at your pace — use dots or ← → keys, Esc exits:
+   1 load 244 bills → 2 money question with animated bar chart → 3 filtered count (46) →
+   4 top-5 bills → 5 HR JOIN (Engineering 96750.0) → 6 honesty sentinel →
+   7 guardrail block. Each step shows its live SQL, chart or table, attempts, and latency inline.
+3. Every card tells you why to care plus the best practice it proves, with the file that owns it.
+4. Finish in the **Pipeline** tab: stages your run touched get green checks, including repairs.
+
+One main point, one golden path, payoff in under 3 minutes — then hand over the
 keyboard. The manual script below is the same path, step by step.
 
 ## 0 · Start (30s, one time)
@@ -31,7 +35,8 @@ In GitHub Codespaces, open the repo as a codespace — setup and both servers
 start automatically; open the forwarded **3000** port for the UI.
 
 Open **http://localhost:3000**. The green "backend live" pill confirms the API
-is up. (`/ask` needs an LLM key in `backend/.env`; everything else works without one.)
+is up. (`/ask` needs an LLM key in `backend/.env` — demo default
+`DATAPILOT_MODEL=xai/grok-3-mini` + `XAI_API_KEY`; everything else works without one.)
 
 ## 1 · Upload (10s)
 

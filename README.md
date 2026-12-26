@@ -14,6 +14,8 @@ self-correcting agent loop, not a one-shot prompt.
 > its result. No API key needed to explore the UI and the read-only `/query` API
 > (an LLM key is only needed for `/ask`).
 
+> **Demo recording:** I couldn't screen-record in this environment, so there's no GIF yet. To record one yourself, run `./run.sh`, open `http://localhost:3000`, click “Take the guided tour (5 steps, your pace),” and capture with Loom, OBS, or your browser's built-in recorder. The tour clicks through upload → three example questions → join → honesty test automatically.
+
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Ceo-customAIworks/datapilot)
 
 ## Start it (pick one)
@@ -46,7 +48,36 @@ this automatically for the non-Docker path.
 
 ## How it works (the method)
 
-Textbook NL-to-SQL pipeline, each step isolated and testable:
+Textbook NL-to-SQL pipeline, each step isolated and testable — see the full flow in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md):
+
+```mermaid
+stateDiagram-v2
+    [*] --> BuildSchema: Question arrives
+    BuildSchema --> GenerateSQL: system prompt + schema
+    GenerateSQL --> ExtractSQL: strip markdown fences
+    
+    state ExtractSQL <<choice>>
+    ExtractSQL --> EmptySQL: empty output
+    ExtractSQL --> CannotAnswer: -- CANNOT_ANSWER
+    ExtractSQL --> RunSQL: valid SQL
+    
+    EmptySQL --> GenerateSQL: retry (attempt < 3)
+    CannotAnswer --> [*]: honest decline, no SQL run
+    
+    RunSQL --> Success: query runs clean
+    RunSQL --> RepairSQL: database error
+    
+    state RepairSQL <<choice>>
+    RepairSQL --> GenerateSQL: feed error + SQL + schema back
+    RepairSQL --> [*]: max 3 attempts reached → return failure
+    
+    Success --> [*]: return SQL + rows + attempts + metrics
+    
+    note right of GenerateSQL: LiteLLM routes to<br/>any model via DATAPILOT_MODEL
+    note right of RunSQL: Thread-safe, comment-stripped guard
+```
+
+**Stage-by-stage:**
 
 1. **Schema retrieval** — `build_schema_context()` dumps every table's columns,
    types, row counts, and 3 sample rows into the prompt. Sample rows matter:
@@ -65,7 +96,10 @@ Textbook NL-to-SQL pipeline, each step isolated and testable:
 6. **Metrics** — model name, prompt/completion tokens, and latency are recorded
    per attempt, so approaches can be compared instead of vibes-checked.
 
-Details and trade-offs: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+Security: `POST /query` is read-only by default; writes require an explicit opt-in.
+The guard strips comments before checking, so `-- c\nDROP TABLE t` and
+`SELECT 1; DROP TABLE t` cannot bypass it. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+for the full guard diagram and security notes.
 
 ## Engineering best practices on display
 
@@ -74,7 +108,7 @@ Details and trade-offs: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 | 12-factor config — all secrets/cli via env, example file committed, real `.env` gitignored | `backend/.env.example`, `.gitignore` |
 | Defense in depth — prompt forbids writes *and* code rejects them | `app/nl2sql.py` (prompt), `app/db.py` (`_FORBIDDEN`) |
 | Typed API contracts with auto docs | `app/main.py` (FastAPI + Pydantic, `/docs`) |
-| Pure, unit-tested helpers (SQL extraction, table guards) | `backend/tests/` (14 tests, fixtures in `tests/fixtures/`) |
+| Pure, unit-tested helpers (SQL extraction, table guards) | `backend/tests/` (62 tests, fixtures in `tests/fixtures/`) |
 | Structured logging of failures with SQL attached | `app/agent.py`, `app/main.py` |
 | CI on every push/PR: lint (`ruff`) + tests (`pytest`) | `.github/workflows/ci.yml` |
 | Single-command workflows (`install`, `dev`, `test`, `lint`, `smoke`) | `Makefile`, `scripts/smoke.sh` |
@@ -122,7 +156,7 @@ datapilot/
 │   │   ├── nl2sql.py    # schema context, system prompt, SQL extraction
 │   │   ├── llm.py       # LiteLLM wrapper + metrics (model-agnostic)
 │   │   └── db.py        # DuckDB layer + read-only guard
-│   ├── tests/           # pytest: db layer + SQL extraction (14 tests)
+│   ├── tests/           # pytest: db layer + SQL extraction (62 tests)
 │   └── requirements*.txt
 ├── frontend/            # Next.js 14 demo UI (upload → ask → SQL + table)
 ├── demo-data/tips.csv   # 244-row demo dataset (works offline for upload/query)
