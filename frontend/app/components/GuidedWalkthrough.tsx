@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import BarChart from "./BarChart";
 import AttemptsTimeline from "./AttemptsTimeline";
 import ConfettiBurst from "./ConfettiBurst";
@@ -129,12 +129,13 @@ type Props = {
   onBack: () => void;
   onExit: () => void;
   onStart: () => void;
-  onGoto: (idx: number) => void;
 };
 
 /**
- * One-click walkthrough shell. The recruiter taps Next and each step
- * narrates itself, runs live, and shows animated proof inline.
+ * Locked walkthrough: one screen, fixed order, no skipping ahead.
+ * Each step explains itself, plays its animated proof, and only then
+ * does the Next button unlock and blink. Back one step or Esc out —
+ * there is no other way through.
  */
 export default function GuidedWalkthrough({
   active,
@@ -151,27 +152,70 @@ export default function GuidedWalkthrough({
   onBack,
   onExit,
   onStart,
-  onGoto,
 }: Props) {
-  const cardRef = useRef<HTMLElement | null>(null);
   const nextRef = useRef<HTMLButtonElement | null>(null);
+  const [proofDone, setProofDone] = useState(false);
+  const [ready, setReady] = useState(false);
+  const markProofDone = useCallback(() => setProofDone(true), []);
+
+  const isGuard = step?.id === "guard";
+  const isSample = step?.id === "sample";
+  const showResult = !isGuard && !isSample && !!result;
+  const isLobby = stepIdx === -1 && !finished;
+  // A typewriter proof plays in these cases; otherwise the text result
+  // itself is the proof and the step unlocks after a short dwell.
+  const showsTypewriter =
+    !busy &&
+    !!step &&
+    ((showResult && !!result && (!!result.sql || !!step.fallbackSql)) ||
+      (!showResult && !isSample && !isGuard && !!step.fallbackSql));
+
+  // Every screen starts locked; only the finished screen is free.
+  useEffect(() => {
+    setProofDone(false);
+    setReady(false);
+  }, [stepIdx, finished]);
+
+  useEffect(() => {
+    if (busy) {
+      setProofDone(false);
+      setReady(false);
+    }
+  }, [busy]);
+
+  useEffect(() => {
+    if (!active || isLobby || finished || busy || showsTypewriter) return;
+    setProofDone(true);
+  }, [active, isLobby, finished, busy, showsTypewriter, stepIdx, notice, guardMessage]);
+
+  // Lobby explains statically: brief dwell, then blink.
+  useEffect(() => {
+    if (!active || !isLobby || busy) return;
+    const t = window.setTimeout(() => setReady(true), 800);
+    return () => window.clearTimeout(t);
+  }, [active, isLobby, busy]);
+
+  // Steps unlock after the proof has played plus time to read it.
+  useEffect(() => {
+    if (!active || isLobby || finished || busy || !proofDone) return;
+    const t = window.setTimeout(() => setReady(true), 1600);
+    return () => window.clearTimeout(t);
+  }, [active, isLobby, finished, busy, proofDone]);
 
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "ArrowRight") onNext();
-      if (e.key === "ArrowLeft") onBack();
-      if (e.key === "Escape") onExit();
+      if (e.key === "ArrowRight" && ready && !busy) onNext();
+      else if (e.key === "ArrowLeft") onBack();
+      else if (e.key === "Escape") onExit();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, onNext, onBack, onExit]);
+  }, [active, ready, busy, onNext, onBack, onExit]);
 
   useEffect(() => {
-    if (!active) return;
-    cardRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    nextRef.current?.focus({ preventScroll: true });
-  }, [active, stepIdx, finished]);
+    if (active && ready && !busy) nextRef.current?.focus({ preventScroll: true });
+  }, [active, ready, busy, stepIdx, finished]);
 
   if (!active) {
     return (
@@ -183,7 +227,8 @@ export default function GuidedWalkthrough({
         <h2 style={title}>Tap once, then tap Next. Every step runs live.</h2>
         <p style={sub}>
           Restaurant ops → HR analytics → trust checks. Each card explains the idea, runs the
-          real backend, and shows the SQL plus chart it produced. Use arrows or dots to move.
+          real backend, and shows the SQL plus chart it produced. Fixed order, one screen —
+          Next unlocks after each proof plays.
         </p>
         <div style={row}>
           <button onClick={onStart} style={btnPrimary} disabled={busy}>
@@ -195,24 +240,32 @@ export default function GuidedWalkthrough({
     );
   }
 
-  if (stepIdx === -1 && !finished) {
+  if (isLobby) {
+    const go = ready && !busy;
     return (
       <section style={shellActive} aria-live="polite" aria-label="Walkthrough ready">
         <div style={topRow}>
-          <span style={kicker}>Ready · 7 steps · you set the pace</span>
+          <span style={kicker}>Ready · 7 steps · fixed order</span>
           <button onClick={onExit} style={exitBtn} aria-label="Exit walkthrough">
             Exit ✕
           </button>
         </div>
-        <h2 style={title}>You’re in. Tap Next to load live data.</h2>
+        <h2 style={title}>You’re in. One path, seven steps.</h2>
         <p style={sub}>
           Step 1 loads 244 real bills. Each step after runs the backend and shows its SQL,
-          chart, and attempts right here. Read, tap Next, repeat — arrows work too.
+          chart, and attempts right here — Next unlocks and blinks when the proof finishes.
+          No skipping ahead: Back goes one step, Esc exits.
         </p>
-        <Dots total={total} current={-1} onGoto={onGoto} />
+        <ProgressDots total={total} current={-1} />
         <div style={row}>
-          <button onClick={onNext} disabled={busy} style={btnPrimary}>
-            Start step 1 →
+          <button
+            ref={nextRef}
+            onClick={onNext}
+            disabled={!go}
+            className={go ? "tour-next-ready" : undefined}
+            style={go ? btnPrimary : btnLocked}
+          >
+            {go ? "Start step 1 →" : "Get ready…"}
           </button>
           <span style={hint}>Esc exits anytime.</span>
         </div>
@@ -222,7 +275,7 @@ export default function GuidedWalkthrough({
 
   if (finished || !step) {
     return (
-      <section ref={cardRef as React.RefObject<HTMLElement>} style={{ ...shell, position: "relative" }} aria-live="polite" aria-label="Walkthrough complete">
+      <section style={{ ...shell, position: "relative" }} aria-live="polite" aria-label="Walkthrough complete">
         <ConfettiBurst />
         <div style={topRow}>
           <span style={kicker}>Walkthrough complete · 7 of 7</span>
@@ -231,22 +284,28 @@ export default function GuidedWalkthrough({
         <h2 style={title}>That’s the product: English in, audited SQL out.</h2>
         <p style={sub}>
           Across restaurant bills and HR tables you saw grouping, filtering, top-N, a JOIN,
-          an honest decline, and a blocked write. Open the Pipeline tab to replay the six
-          stages that just fired, or ask your own question above.
+          an honest decline, and a blocked write. Everything above ran against a real
+          backend — go read how.
         </p>
-        <Dots total={total} current={total} onGoto={onGoto} />
+        <ProgressDots total={total} current={total} />
         <div style={row}>
-          <button ref={nextRef} onClick={onExit} style={btnPrimary}>
-            Finish ✓
+          <a
+            href="https://github.com/Ceo-customAIworks/datapilot"
+            target="_blank"
+            rel="noreferrer"
+            className="tour-next-ready"
+            style={{ ...btnPrimary, textDecoration: "none", display: "inline-block" }}
+          >
+            See the source code →
+          </a>
+          <button onClick={onExit} style={btnGhost}>
+            Back to the page
           </button>
         </div>
       </section>
     );
   }
 
-  const isGuard = step.id === "guard";
-  const isSample = step.id === "sample";
-  const showResult = !isGuard && !isSample && result;
   const chartable =
     !!result?.result &&
     result.result.columns.length === 2 &&
@@ -254,8 +313,9 @@ export default function GuidedWalkthrough({
     result.result.rows.length <= 20 &&
     result.result.rows.every((r) => typeof r[1] === "number");
 
+  const go = ready && !busy;
   return (
-    <section ref={cardRef as React.RefObject<HTMLElement>} style={shellActive} aria-live="polite" aria-label={`Step ${stepIdx + 1}: ${step.title}`}>
+    <section style={shellActive} aria-live="polite" aria-label={`Step ${stepIdx + 1}: ${step.title}`}>
       <div style={topRow}>
         <span style={kicker}>
           Step {stepIdx + 1} of {total} · {step.persona}
@@ -280,20 +340,23 @@ export default function GuidedWalkthrough({
         {!busy && showResult && result && (
           <div key={`${step.id}-${result.sql ?? "noresult"}`} className="fade-up">
             {result.error && <p style={err}>{result.error}</p>}
-            {result.sql && <TypewriterSql sql={result.sql} />}
+            {result.sql && <TypewriterSql sql={result.sql} onDone={markProofDone} />}
+            {!result.sql && step.fallbackSql && (
+              <>
+                {result.error && <p style={muted}>Expected SQL (canned):</p>}
+                <TypewriterSql sql={step.fallbackSql} onDone={markProofDone} />
+              </>
+            )}
             {chartable && result.result && (
               <BarChart columns={result.result.columns} rows={result.result.rows} />
             )}
             {result.attempts && result.attempts.length > 0 && (
               <AttemptsTimeline attempts={result.attempts} finalAttempt={result.final_attempt} />
             )}
-            {!result.sql && !result.error && step.fallbackSql && (
-              <TypewriterSql sql={step.fallbackSql} />
-            )}
           </div>
         )}
         {!busy && !showResult && !isSample && !isGuard && step.fallbackSql && (
-          <TypewriterSql sql={step.fallbackSql} />
+          <TypewriterSql sql={step.fallbackSql} onDone={markProofDone} />
         )}
       </div>
 
@@ -310,32 +373,46 @@ export default function GuidedWalkthrough({
         </div>
       </div>
 
-      <Dots total={total} current={stepIdx} onGoto={onGoto} />
+      <ProgressDots total={total} current={stepIdx} />
 
       <div style={row}>
         <button onClick={onBack} disabled={stepIdx === 0 || busy} style={btnGhost}>
           ← Back
         </button>
-        <button ref={nextRef} onClick={onNext} disabled={busy} style={btnPrimary}>
-          {busy ? "Running…" : stepIdx >= total - 1 ? "Finish →" : `Next: step ${stepIdx + 2} →`}
+        <button
+          ref={nextRef}
+          onClick={onNext}
+          disabled={!go}
+          className={go ? "tour-next-ready" : undefined}
+          style={go ? btnPrimary : btnLocked}
+        >
+          {busy ? "Running…" : !ready ? "Watch…" : stepIdx >= total - 1 ? "Finish →" : `Next: step ${stepIdx + 2} →`}
         </button>
-        <span style={hint}>{busy ? "Talk while it runs: read Why-care." : "← → keys work · Esc exits"}</span>
+        <span style={hint}>
+          {busy
+            ? "Running live — read the why-care while it works."
+            : ready
+              ? "Proof’s in — tap the blinking Next."
+              : "Watch the proof play — Next unlocks when it finishes."}
+        </span>
       </div>
     </section>
   );
 }
 
-function Dots({ total, current, onGoto }: { total: number; current: number; onGoto: (i: number) => void }) {
+/** Progress display only — the tour is fixed-order, so dots never navigate. */
+function ProgressDots({ total, current }: { total: number; current: number }) {
   return (
-    <div style={dots} role="tablist" aria-label="Walkthrough progress">
+    <div
+      style={dots}
+      role="img"
+      aria-label={`Walkthrough progress: step ${Math.min(Math.max(current + 1, 1), total)} of ${total}`}
+    >
       {Array.from({ length: total }, (_, n) => (
-        <button
+        <span
           key={n}
-          role="tab"
-          aria-selected={current === n}
-          aria-label={`Go to step ${n + 1}`}
-          onClick={() => onGoto(n)}
-          style={{ ...dot, background: current >= n ? "var(--accent)" : "#2a3350" }}
+          aria-hidden="true"
+          style={{ ...dot, background: current > n ? "var(--accent)" : "#2a3350" }}
         />
       ))}
     </div>
@@ -353,6 +430,12 @@ const shell: React.CSSProperties = {
 const shellActive: React.CSSProperties = {
   ...shell,
   borderTop: "2px solid var(--accent)",
+  // One screen, no page scroll: the card owns the viewport and only the
+  // proof area scrolls internally when a step runs long.
+  minHeight: "calc(100dvh - 48px)",
+  display: "flex",
+  flexDirection: "column",
+  justifyContent: "center",
 };
 
 const topRow: React.CSSProperties = {
@@ -437,6 +520,16 @@ const proofBox: React.CSSProperties = {
   borderRadius: 10,
   padding: "12px 14px",
   marginTop: 12,
+  maxHeight: "38dvh",
+  overflowY: "auto",
+};
+
+const btnLocked: React.CSSProperties = {
+  ...btnPrimary,
+  background: "#1a2333",
+  borderColor: "#2a3350",
+  color: "var(--muted)",
+  cursor: "not-allowed",
 };
 
 const working: React.CSSProperties = { color: "var(--muted)", fontSize: 13 };
@@ -495,4 +588,4 @@ const fileCode: React.CSSProperties = {
 
 const dots: React.CSSProperties = { display: "flex", gap: 8, marginTop: 14 };
 
-const dot: React.CSSProperties = { width: 12, height: 12, borderRadius: "50%", border: "none", cursor: "pointer", padding: 0 };
+const dot: React.CSSProperties = { width: 12, height: 12, borderRadius: "50%", display: "inline-block" };

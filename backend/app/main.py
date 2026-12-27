@@ -11,10 +11,17 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from .agent import ask_with_agent
 from .db import Database
 
 load_dotenv()
+
+# Embedded demo key (if any) must land before the agent import, because
+# llm.DEFAULT_MODEL is read from the env at import time. Env config wins.
+from .demo import answer_offline, has_llm_key, install_embedded_key  # noqa: E402
+
+install_embedded_key()
+
+from .agent import ask_with_agent  # noqa: E402
 
 logging.basicConfig(
     level=logging.INFO,
@@ -123,6 +130,19 @@ def query(req: QueryRequest) -> dict:
 def ask(req: AskRequest) -> dict:
     if not db.list_tables():
         raise HTTPException(400, "No tables loaded. Upload a CSV first.")
+    # Keyless runners (recruiters, Codespaces) still get the tour's known
+    # questions: canned generation, clearly labeled, executed live.
+    if not req.model and not has_llm_key():
+        offline = answer_offline(req.question, db)
+        if offline is not None:
+            log.info("Offline demo answer (no LLM key configured)")
+            return offline
+        raise HTTPException(
+            502,
+            "No LLM key configured — the guided tour questions work without "
+            "one, but freeform questions need a key in backend/.env "
+            "(see backend/.env.example).",
+        )
     try:
         return ask_with_agent(req.question, db, model=req.model)
     except Exception as e:

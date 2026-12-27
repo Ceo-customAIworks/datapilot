@@ -10,12 +10,13 @@ live backend): `./scripts/demo_scenario.sh`.
 ## The wiz-bang: 1-click walkthrough (recommended)
 
 1. Open the UI and click **Start the walkthrough →** (or open `?tour=auto` to auto-arm it).
-2. Tap **Next** through 7 steps at your pace — use dots or ← → keys, Esc exits:
+2. Follow the locked path — one screen, fixed order, no skipping. Each step explains
+   itself and plays its proof, then **Next** unlocks and blinks. Back goes one step, Esc exits:
    1 load 244 bills → 2 money question with animated bar chart → 3 filtered count (46) →
    4 top-5 bills → 5 HR JOIN (Engineering 96750.0) → 6 honesty sentinel →
    7 guardrail block. Each step shows its live SQL, chart or table, attempts, and latency inline.
 3. Every card tells you why to care plus the best practice it proves, with the file that owns it.
-4. Finish in the **Pipeline** tab: stages your run touched get green checks, including repairs.
+4. Finish with **See the source code →** — it opens the repo behind the demo.
 
 One main point, one golden path, payoff in under 3 minutes — then hand over the
 keyboard. The manual script below is the same path, step by step.
@@ -35,8 +36,8 @@ In GitHub Codespaces, open the repo as a codespace — setup and both servers
 start automatically; open the forwarded **3000** port for the UI.
 
 Open **http://localhost:3000**. The green "backend live" pill confirms the API
-is up. (`/ask` needs an LLM key in `backend/.env` — demo default
-`DATAPILOT_MODEL=xai/grok-3-mini` + `XAI_API_KEY`; everything else works without one.)
+is up. No key needed: the tour runs on an embedded demo key (freeform questions
+outside the tour need an LLM key in `backend/.env` — see `backend/.env.example`).
 
 ## 1 · Upload (10s)
 
@@ -117,6 +118,6 @@ relationship from column names and sample rows, with zero configuration.”*
 | Symptom | Fix |
 |---|---|
 | Red "backend offline" pill | Backend isn't running: `make dev` (port 8000) |
-| `/ask` returns 502 "Agent failed" | No LLM key: add one to `backend/.env` (see `.env.example`) |
+| `/ask` returns 502 on a freeform question | No LLM key for questions outside the tour: add one to `backend/.env` (see `backend/.env.example`) |
 | Port 8000 busy | `lsof -ti :8000 \| xargs kill -9`, then `make dev` |
 | Port 3000 busy (e.g. Open WebUI) | Run the UI on another port: `PORT=3001 npm run dev` → http://localhost:3001 (backend CORS already allows :3001) |

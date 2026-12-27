@@ -145,18 +145,6 @@ export default function Home() {
     }
   }
 
-  function spotlight(id: string) {
-    try {
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      el.classList.add("tour-spotlight");
-      window.setTimeout(() => el.classList.remove("tour-spotlight"), 1400);
-    } catch {
-      /* scroll best-effort */
-    }
-  }
-
   function startTour() {
     if (tourActive || loading || uploading) return;
     setTourActive(true);
@@ -224,29 +212,13 @@ export default function Home() {
     if (next >= TOUR_STEPS_V2.length) {
       setTourIdx(next);
       persistTour(true, next);
-      spotlight("tour-result");
       return;
     }
     actionRunning.current = true;
     try {
       setTourIdx(next);
       persistTour(true, next);
-      spotlight(TOUR_STEPS_V2[next].id === "sample" ? "tour-upload" : "tour-ask");
       await runTourStep(next);
-    } finally {
-      actionRunning.current = false;
-    }
-  }
-
-  async function tourGoto(idx: number) {
-    if (actionRunning.current || loading || uploading) return;
-    if (idx < 0 || idx >= TOUR_STEPS_V2.length) return;
-    actionRunning.current = true;
-    try {
-      setTourIdx(idx);
-      persistTour(true, idx);
-      spotlight(TOUR_STEPS_V2[idx].id === "sample" ? "tour-upload" : "tour-ask");
-      await runTourStep(idx);
     } finally {
       actionRunning.current = false;
     }
@@ -255,7 +227,15 @@ export default function Home() {
   async function tourBack() {
     if (actionRunning.current || loading || uploading) return;
     if (tourIdx <= 0) return;
-    await tourGoto(tourIdx - 1);
+    const prev = tourIdx - 1;
+    actionRunning.current = true;
+    try {
+      setTourIdx(prev);
+      persistTour(true, prev);
+      await runTourStep(prev);
+    } finally {
+      actionRunning.current = false;
+    }
   }
 
   async function copySql() {
@@ -277,23 +257,41 @@ export default function Home() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
-    const tourParam = params.get("tour");
-    if (!tourParam || tourActive) return;
-    if (tourParam === "auto") {
-      startTour();
-      return;
-    }
-    const m = /^step-(\d+)$/.exec(tourParam);
-    if (m) {
-      const idx = Math.min(TOUR_STEPS_V2.length - 1, Math.max(0, parseInt(m[1], 10) - 1));
-      setTourActive(true);
-      setTab("demo");
-      setTourIdx(idx);
-      persistTour(true, idx);
-      runTourStep(idx).catch(() => undefined);
-    }
+    // Any tour deep-link starts at the beginning: the tour is fixed-order,
+    // so jumping to a middle step is not allowed.
+    if (!params.get("tour") || tourActive) return;
+    startTour();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const tourCard = (
+    <GuidedWalkthrough
+      active={tourActive}
+      stepIdx={tourIdx}
+      total={TOUR_STEPS_V2.length}
+      step={tourStep}
+      finished={tourFinished}
+      busy={busy}
+      backendOk={backendOk}
+      notice={notice}
+      result={result}
+      guardMessage={guardMessage}
+      onNext={tourFinished ? exitTour : tourNext}
+      onBack={tourBack}
+      onExit={exitTour}
+      onStart={startTour}
+    />
+  );
+
+  // Locked tour owns the whole screen: no scrolling past it, no free-play
+  // sections to get lost in. Exiting returns to the full page.
+  if (tourActive) {
+    return (
+      <main id="main-content" style={tourPage}>
+        {tourCard}
+      </main>
+    );
+  }
 
   return (
     <main id="main-content" style={page}>
@@ -374,23 +372,7 @@ ORDER BY avg_tip DESC;`}</pre>
             {notice && <p style={noticeStyle}>{notice}</p>}
           </section>
 
-          <GuidedWalkthrough
-            active={tourActive}
-            stepIdx={tourIdx}
-            total={TOUR_STEPS_V2.length}
-            step={tourStep}
-            finished={tourFinished}
-            busy={busy}
-            backendOk={backendOk}
-            notice={notice}
-            result={result}
-            guardMessage={guardMessage}
-            onNext={tourFinished ? exitTour : tourNext}
-            onBack={tourBack}
-            onExit={exitTour}
-            onStart={startTour}
-            onGoto={tourGoto}
-          />
+          {tourCard}
           <section id="tour-ask" className="fade-up lift" style={{ ...card, animationDelay: "80ms" }} aria-label="Ask a question">
             <h2 style={h2}>Ask your own question</h2>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
@@ -578,6 +560,16 @@ const page: React.CSSProperties = {
   maxWidth: 980,
   margin: "0 auto",
   padding: "44px 20px 60px",
+};
+
+const tourPage: React.CSSProperties = {
+  maxWidth: 880,
+  margin: "0 auto",
+  padding: "24px 20px",
+  minHeight: "100dvh",
+  display: "flex",
+  flexDirection: "column",
+  justifyContent: "center",
 };
 
 const card: React.CSSProperties = {
