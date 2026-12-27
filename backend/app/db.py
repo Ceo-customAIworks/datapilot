@@ -11,8 +11,13 @@ import duckdb
 
 _TABLE_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
 _FORBIDDEN = re.compile(
-    r"^\s*(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|MERGE|REPLACE"
-    r"|ATTACH|DETACH|COPY|EXPORT|INSTALL|LOAD)\b",
+    r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|MERGE|REPLACE"
+    r"|ATTACH|DETACH|COPY|EXPORT|INSTALL|LOAD|VACUUM|CHECKPOINT"
+    r"|BEGIN|COMMIT|ROLLBACK|CALL|SET|RESET|PRAGMA)\b",
+    re.IGNORECASE,
+)
+_READ_ONLY_START = re.compile(
+    r"^(SELECT|WITH|VALUES|TABLE|SHOW|DESCRIBE|DESC|SUMMARIZE|EXPLAIN)\b",
     re.IGNORECASE,
 )
 
@@ -59,6 +64,21 @@ def _strip_comments(sql: str) -> str:
             i = n if end == -1 else end + 2
         else:
             out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+def _mask_quoted(sql: str) -> str:
+    """Replace quoted strings and identifiers with spaces for keyword scanning."""
+    out: list[str] = []
+    i, n = 0, len(sql)
+    while i < n:
+        if sql[i] in ("'", '"'):
+            j = _scan_quoted(sql, i)
+            out.append(" " * (j - i))
+            i = j
+        else:
+            out.append(sql[i])
             i += 1
     return "".join(out)
 
@@ -181,19 +201,21 @@ class Database:
 
     @staticmethod
     def _guard(sql: str) -> None:
-        """Reject anything but a single read-only statement.
-
-        The keyword check runs on comment-stripped SQL and only one statement
-        is allowed, so neither "-- x\\nDROP TABLE t" nor "SELECT 1; DROP TABLE t"
-        can smuggle a write past the regex. Comments are inert in DuckDB, so
-        the original SQL still executes unchanged once it passes.
-        """
+        """Allow only one statement with an explicitly read-only SQL shape."""
         cleaned = _strip_comments(sql)
         stmts = _split_statements(cleaned)
         if not stmts:
             raise ValueError("Read-only mode: empty query")
         if len(stmts) > 1:
             raise ValueError("Read-only mode: multiple statements not allowed")
-        if _FORBIDDEN.match(stmts[0]):
-            word = stmts[0].split()[0].upper()
+        statement = stmts[0].strip()
+        if not _READ_ONLY_START.match(statement):
+            word = statement.split()[0].upper() if statement else "EMPTY"
             raise ValueError(f"Read-only mode: {word} not allowed")
+        # Quoted text and identifiers are data names, not executable SQL.
+        # Mask them before scanning so SELECT 'DROP TABLE' remains valid.
+        forbidden = _FORBIDDEN.search(_mask_quoted(statement))
+        if forbidden:
+            raise ValueError(
+                f"Read-only mode: {forbidden.group(1).upper()} not allowed"
+            )

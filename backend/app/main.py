@@ -88,6 +88,7 @@ def describe_table(name: str) -> dict:
 
 
 def _max_upload_bytes() -> int:
+    """Return the configured upload ceiling in bytes, with an explicit limit."""
     return int(os.getenv("MAX_UPLOAD_MB", "50")) * 1024 * 1024
 
 

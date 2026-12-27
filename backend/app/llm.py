@@ -24,6 +24,7 @@ class LLMResponse:
 
 def complete(system: str, user: str, model: str | None = None,
              temperature: float = 0.0, timeout: float | None = None) -> LLMResponse:
+    """Send one model request and return normalized content and usage metrics."""
     model = model or DEFAULT_MODEL
     timeout = timeout if timeout is not None else DEFAULT_TIMEOUT
     t0 = time.time()

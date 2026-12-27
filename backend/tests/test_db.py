@@ -50,6 +50,11 @@ def test_readonly_allows_select(db):
     assert r["rows"] == [[5]]
 
 
+def test_readonly_allows_forbidden_words_in_quoted_values(db):
+    r = db.query("SELECT 'DROP TABLE' AS label", read_only=True)
+    assert r["rows"] == [["DROP TABLE"]]
+
+
 # --- read-only guard: multi-statement and comment-prefix bypasses ---
 
 
@@ -80,6 +85,19 @@ def test_readonly_blocks_comment_prefixes_before_write(db):
 
 def test_readonly_blocks_extra_db_commands(db):
     for bad in ["EXPORT DATABASE '/tmp/x'", "INSTALL 'httpfs'", "LOAD 'something'"]:
+        with pytest.raises(ValueError, match="Read-only"):
+            db.query(bad, read_only=True)
+
+
+def test_readonly_blocks_database_maintenance_commands(db):
+    for bad in [
+        "VACUUM",
+        "CHECKPOINT",
+        "BEGIN",
+        "COMMIT",
+        "ROLLBACK",
+        "PRAGMA disable_checkpoint_on_shutdown",
+    ]:
         with pytest.raises(ValueError, match="Read-only"):
             db.query(bad, read_only=True)
 

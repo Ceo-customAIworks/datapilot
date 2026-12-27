@@ -296,7 +296,7 @@ export default function Home() {
   }, []);
 
   return (
-    <main style={page}>
+    <main id="main-content" style={page}>
       <Hero
         backendOk={backendOk}
         onDemo={() => {

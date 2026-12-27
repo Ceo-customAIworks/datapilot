@@ -8,8 +8,8 @@ const PRACTICES = [
   {
     title: "Defense in depth",
     where: "nl2sql.py (prompt) + db.py (_FORBIDDEN)",
-    why: "The prompt forbids writes and a regex rejects them anyway. Prompts are not security boundaries, so the boundary lives in code.",
-    example: 'db.py excerpt:\n_FORBIDDEN = re.compile(r"^\\s*(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|...)\\b", re.IGNORECASE)',
+    why: "The prompt forbids writes and read-only SQL uses an allowlist in code. Quoted values are masked before keyword scanning, so prompts and regexes are not security boundaries.",
+    example: 'db.py excerpt:\n_READ_ONLY_START = re.compile(r"^(SELECT|WITH|VALUES|TABLE|SHOW|...)\\b", re.IGNORECASE)',
   },
   {
     title: "Typed API contracts",
@@ -19,7 +19,7 @@ const PRACTICES = [
   },
   {
     title: "Pure, tested helpers",
-    where: "backend/tests/ — 56 tests",
+    where: "backend/tests/ — 58 tests",
     why: "SQL extraction, table-name sanitizing, and the read-only guard are pure functions with fixtures — fast, deterministic, CI-gated on every push.",
     example: 'test_extract_sql.py excerpt:\nassert extract_sql("```sql\\nSELECT 1\\n```") == "SELECT 1"',
   },

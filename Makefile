@@ -37,4 +37,4 @@ docker-down:
 
 clean:
 	rm -rf backend/.venv backend/.pytest_cache backend/.ruff_cache \
-		backend/app/__pycache__ backend/tests/__pycache__
+		backend/app/__pycache__ backend/tests/__pycache__ frontend/.next

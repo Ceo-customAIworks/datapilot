@@ -68,7 +68,10 @@ cd "$ROOT"
 # KEY=VALUE lines and would abort compose. Every installer knob travels as a
 # shell variable, which takes precedence over env files anyway.
 # shellcheck disable=SC2086
-BACKEND_PORT="$BACKEND_PORT" FRONTEND_PORT="$FRONTEND_PORT" \
+BACKEND_PORT="$BACKEND_PORT" \
+FRONTEND_PORT="$FRONTEND_PORT" \
+CORS_ORIGINS="${CORS_ORIGINS:-http://localhost:$FRONTEND_PORT,http://localhost:3001}" \
+NEXT_PUBLIC_API_URL="${NEXT_PUBLIC_API_URL:-http://localhost:$BACKEND_PORT}" \
   docker compose --env-file /dev/null up -d $BUILD_ARG
 
 poll() {

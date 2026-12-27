@@ -24,7 +24,7 @@ If a number differs on the day, read the live answer — never the script.
 - **The result (15s).** English in, audited SQL out: 244 bills grouped
   (Sun 3.26 on top), filtered counts (46 large parties), top-5 bills,
   a zero-config JOIN (Engineering 96750.0), honest declines, blocked
-  writes. 56 backend tests, CI-gated.
+  writes. 58 backend tests, CI-gated.
 - **What I'd change (15s).** Subprocess sandbox replacing the regex guard,
   schema retrieval for wide schemas, an eval harness to compare models.
 
