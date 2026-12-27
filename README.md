@@ -119,7 +119,7 @@ guards, executes, repairs, and audits (five verifiable stages, one fuzzy
 one). Given up: full schema in the prompt, so ~10+ wide tables will need
 retrieval (roadmap, stated openly). **Result:** 244 bills grouped, 46
 large parties, top-5 bills, zero-config JOIN at Engineering 96750.0,
-honest declines, blocked writes — 70 tests, CI-gated, live numbers in
+honest declines, blocked writes — 72 tests, CI-gated, live numbers in
 [`docs/TALKTRACK.md`](docs/TALKTRACK.md).
 
 ## Engineering best practices on display
@@ -129,7 +129,7 @@ honest declines, blocked writes — 70 tests, CI-gated, live numbers in
 | 12-factor config — all secrets/cli via env, example file committed, real `.env` gitignored | `backend/.env.example`, `.gitignore` |
 | Defense in depth — prompt forbids writes *and* code allowlists read-only SQL | `app/nl2sql.py` (prompt), `app/db.py` (`_READ_ONLY_START`) |
 | Typed API contracts with auto docs | `app/main.py` (FastAPI + Pydantic, `/docs`) |
-| Pure, unit-tested helpers (SQL extraction, table guards) | `backend/tests/` (70 tests, fixtures in `tests/fixtures/`) |
+| Pure, unit-tested helpers (SQL extraction, table guards) | `backend/tests/` (72 tests, fixtures in `tests/fixtures/`) |
 | Structured logging of failures with SQL attached | `app/agent.py`, `app/main.py` |
 | CI on every push/PR: lint (`ruff`) + tests (`pytest`) | `.github/workflows/ci.yml` |
 | Single-command workflows (`install`, `dev`, `test`, `lint`, `smoke`) | `Makefile`, `scripts/smoke.sh` |
@@ -177,7 +177,7 @@ datapilot/
 │   │   ├── nl2sql.py    # schema context, system prompt, SQL extraction
 │   │   ├── llm.py       # LiteLLM wrapper + metrics (model-agnostic)
 │   │   └── db.py        # DuckDB layer + read-only guard
-│   ├── tests/           # pytest: db layer + SQL extraction (70 tests)
+│   ├── tests/           # pytest: db layer + SQL extraction (72 tests)
 │   └── requirements*.txt
 ├── frontend/            # Next.js 14 demo UI (upload → ask → SQL + table)
 ├── demo-data/tips.csv   # 244-row demo dataset (works offline for upload/query)

@@ -98,11 +98,62 @@ def test_ask_returns_structured_response(client, monkeypatch):
         }
 
     monkeypatch.setattr("app.main.ask_with_agent", fake)
+    # Pin a (fake) key so /ask takes the live-agent path even in keyless CI.
+    monkeypatch.setenv("OPENAI_API_KEY", "unit-test-key-for-live-path")
     r = client.post("/ask", json={"question": "whatever"})
     assert r.status_code == 200
     j = r.json()
     assert j["sql"] == "SELECT 1 AS a"
     assert j["result"]["rows"] == [[1]]
+
+
+def test_ask_unknown_question_without_key_is_502(client, monkeypatch):
+    for var in (
+        "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "XAI_API_KEY",
+        "OPENROUTER_API_KEY",
+        "GEMINI_API_KEY",
+        "GROQ_API_KEY",
+        "MISTRAL_API_KEY",
+        "COHERE_API_KEY",
+        "TOGETHER_API_KEY",
+        "FIREWORKS_API_KEY",
+        "DEEPSEEK_API_KEY",
+        "OLLAMA_API_BASE",
+        "DATAPILOT_MODEL",
+    ):
+        monkeypatch.delenv(var, raising=False)
+    r = client.post("/ask", json={"question": "whatever"})
+    assert r.status_code == 502
+    assert "No LLM key configured" in r.json()["detail"]
+
+
+def test_ask_tour_question_without_key_runs_offline(client, monkeypatch):
+    for var in (
+        "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "XAI_API_KEY",
+        "OPENROUTER_API_KEY",
+        "GEMINI_API_KEY",
+        "GROQ_API_KEY",
+        "MISTRAL_API_KEY",
+        "COHERE_API_KEY",
+        "TOGETHER_API_KEY",
+        "FIREWORKS_API_KEY",
+        "DEEPSEEK_API_KEY",
+        "OLLAMA_API_BASE",
+        "DATAPILOT_MODEL",
+    ):
+        monkeypatch.delenv(var, raising=False)
+    r = client.post(
+        "/ask", json={"question": "What was the weather like on Sunday?"}
+    )
+    assert r.status_code == 200
+    j = r.json()
+    assert j["sql"] is None
+    assert "CANNOT_ANSWER" in j["error"]
+    assert j["generation"]["model"].startswith("offline-demo")
 
 
 def test_ask_needs_table(client, monkeypatch):
