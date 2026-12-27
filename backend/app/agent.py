@@ -41,13 +41,21 @@ def ask_with_agent(
     db: Database,
     model: str | None = None,
     max_attempts: int = MAX_ATTEMPTS,
+    api_key: str | None = None,
 ) -> dict[str, Any]:
-    """Generate SQL, execute it, and self-correct on failure."""
+    """Generate SQL, execute it, and self-correct on failure.
+
+    api_key is a per-request browser-supplied key: used for this question
+    only, never stored or logged.
+    """
     schema = build_schema_context(db)
     attempts: list[dict[str, Any]] = []
     last_sql = ""
     last_error = ""
 
+    # The repair prompt carries the database's verbatim error: it names the real
+    # column/type, which is the highest-signal token for the fix. Every attempt
+    # is returned to the caller — the audit trail is the product, not exhaust.
     for attempt in range(1, max_attempts + 1):
         if attempt == 1:
             user_msg = (
@@ -55,7 +63,6 @@ def ask_with_agent(
                 f"Question: {question}\n\n"
                 "Write the SQL query."
             )
-            system = SYSTEM_PROMPT
         else:
             user_msg = REPAIR_PROMPT.format(
                 question=question,
@@ -63,10 +70,9 @@ def ask_with_agent(
                 error=last_error,
                 schema=schema,
             )
-            system = SYSTEM_PROMPT
 
         try:
-            resp = complete(system, user_msg, model=model)
+            resp = complete(SYSTEM_PROMPT, user_msg, model=model, api_key=api_key)
         except Exception as e:
             log.exception("LLM call failed on attempt %d", attempt)
             return {

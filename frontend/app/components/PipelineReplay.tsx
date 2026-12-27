@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import FlowDiagram from "./FlowDiagram";
 import type { AskResponse } from "./types";
 
 type Stage = {
   n: number;
+  short: string;
   title: string;
+  kind: "ai" | "code";
   file: string;
   what: string;
   technique: string;
@@ -14,7 +17,9 @@ type Stage = {
 const STAGES: Stage[] = [
   {
     n: 1,
+    short: "Schema",
     title: "Schema retrieval",
+    kind: "code",
     file: "backend/app/nl2sql.py → build_schema_context()",
     what: "Before the model sees your question, it gets a briefing: every table's columns, types, row counts, and 3 real sample rows. Models guess column types far less when they've seen real values.",
     technique: "Technique: retrieval before reasoning — never ask the model to guess what it can read.",
@@ -26,7 +31,9 @@ const STAGES: Stage[] = [
   },
   {
     n: 2,
+    short: "Generate",
     title: "Constrained generation",
+    kind: "ai",
     file: "backend/app/nl2sql.py → SYSTEM_PROMPT",
     what: "The model isn't asked nicely — it's given strict orders: DuckDB dialect, no data changes, capped result sizes, and a fixed escape hatch for unanswerable questions.",
     technique: "Technique: constraints in the prompt — the smaller the output space, the fewer the surprises.",
@@ -39,7 +46,9 @@ If the question cannot be answered from the schema, return exactly:
   },
   {
     n: 3,
+    short: "Extract",
     title: "SQL extraction",
+    kind: "code",
     file: "backend/app/nl2sql.py → extract_sql()",
     what: "Models often wrap SQL in chatty fences and explanations anyway. This pure function strips all that away so only runnable SQL survives — and it's unit-tested with 8 cases.",
     technique: "Technique: parse, don't trust — clean model output with code, not hope.",
@@ -49,7 +58,9 @@ OUT: SELECT day FROM tips`,
   },
   {
     n: 4,
+    short: "Guard",
     title: "Guarded execution",
+    kind: "code",
     file: "backend/app/db.py → Database.query(read_only=True)",
     what: "Before anything runs, a guard rejects every write or schema-change keyword. The prompt already forbids writes — this is the second wall, in code, where prompts can't reach.",
     technique: "Technique: defense in depth — prompts are suggestions; code is the boundary.",
@@ -59,7 +70,9 @@ OUT: ValueError: Read-only mode: DROP not allowed`,
   },
   {
     n: 5,
+    short: "Repair",
     title: "Self-correction loop",
+    kind: "ai",
     file: "backend/app/agent.py → ask_with_agent()",
     what: "When SQL fails, the agent doesn't give up: the question, the failed SQL, the database's own error message, and the schema go back to the model for another try — up to 3 attempts, all logged.",
     technique: "Technique: errors are fuel — feed the failure back in instead of hiding it.",
@@ -71,14 +84,16 @@ Repair prompt: question + this SQL + this error + schema → try again.`,
   },
   {
     n: 6,
+    short: "Audit",
     title: "Auditable answer",
+    kind: "code",
     file: "backend/app/main.py → POST /ask",
     what: "One JSON payload comes back: the SQL, the rows, every attempt, the model, latency, and token counts. The UI on the Demo tab renders all of it — that's why you can audit everything.",
     technique: "Technique: observability by default — return the receipts, not just the result.",
     exampleLabel: "Real answer to “Average tip per day, highest first.” (excerpt):",
     example: `sql:      SELECT day, AVG(tip) AS avg_tip FROM tips ...
 result:   Sun 3.26 | Sat 2.99 | Thur 2.77 | Fri 2.73
-attempts: 1 · model: inception/mercury-3 · 1435ms · 489 tokens · error: null`,
+attempts: 1 · model: xai/grok-3-mini · ~1.4s · ~500 tokens · error: null`,
   },
 ];
 
@@ -89,7 +104,8 @@ const AUTO_MS = 7000;
 /**
  * Animated, user-paced walkthrough of the six stages.
  * Starts paused on stage 1 — press play to auto-advance (7s each),
- * or step manually. Every stage shows a REAL artifact from this system.
+ * or step manually. Green checks light up for stages your last
+ * live run actually touched, including the repair loop.
  */
 export default function PipelineReplay({ lastRun }: Props) {
   const [idx, setIdx] = useState(0);
@@ -114,12 +130,27 @@ export default function PipelineReplay({ lastRun }: Props) {
   }, [playing]);
 
   const stage = STAGES[idx];
-  const touched =
+  const touchedFor = (n: number) =>
     !!lastRun?.attempts &&
-    (stage.n <= 4 || (stage.n === 5 && (lastRun.final_attempt ?? 1) > 1) || stage.n === 6);
+    (n <= 4 || (n === 5 && (lastRun.final_attempt ?? 1) > 1) || n === 6);
+  const touched = touchedFor(stage.n);
+  const touchedStages = STAGES.map((s) => touchedFor(s.n));
+
+  const repaired = (lastRun?.final_attempt ?? 1) > 1;
 
   return (
     <div>
+      {repaired && (
+        <p style={repairBanner}>
+          Repaired live in {lastRun?.final_attempt} attempts — the DB error was fed back, not hidden. Open stage 5.
+        </p>
+      )}
+      <FlowDiagram
+        stages={STAGES.map((s) => ({ n: s.n, short: s.short, title: s.title, kind: s.kind }))}
+        active={idx}
+        touched={touchedStages}
+        onSelect={(i) => { setIdx(i); setPlaying(false); }}
+      />
       <div style={playerBar}>
         <button onClick={() => { setIdx((i) => Math.max(0, i - 1)); setPlaying(false); }} disabled={idx === 0} style={btn}>
           ← Prev
@@ -153,6 +184,13 @@ export default function PipelineReplay({ lastRun }: Props) {
             <div style={{ fontWeight: 800, fontSize: 17 }}>
               {stage.title}
               {touched && <span style={badge}> · ran in your last question</span>}
+            </div>
+            <div style={{ marginTop: 6 }}>
+              {stage.kind === "ai" ? (
+                <span style={aiBadge}>fuzzy AI step — the only part a template couldn&apos;t do</span>
+              ) : (
+                <span style={codeBadge}>deterministic code — no model involved</span>
+              )}
             </div>
             <div style={{ margin: "6px 0" }}>
               <code style={file}>{stage.file}</code>
@@ -190,9 +228,9 @@ const btn: React.CSSProperties = {
 
 const btnPrimary: React.CSSProperties = {
   ...btn,
-  border: "none",
-  background: "linear-gradient(90deg, var(--accent), var(--accent-2))",
-  color: "#fff",
+  border: "1px solid var(--accent)",
+  background: "var(--accent)",
+  color: "#0c0f14",
   fontWeight: 700,
 };
 
@@ -230,6 +268,39 @@ const num: React.CSSProperties = {
 };
 
 const badge: React.CSSProperties = { fontSize: 12, color: "var(--green)", fontWeight: 600 };
+
+const repairBanner: React.CSSProperties = {
+  background: "#241c08",
+  border: "1px solid var(--amber)",
+  borderLeft: "3px solid var(--amber)",
+  borderRadius: 10,
+  padding: "10px 12px",
+  fontSize: 13,
+  color: "var(--amber)",
+  margin: "0 0 12px",
+};
+
+const aiBadge: React.CSSProperties = {
+  display: "inline-block",
+  fontSize: 12,
+  fontWeight: 700,
+  color: "var(--amber)",
+  background: "#241c08",
+  border: "1px solid var(--amber)",
+  borderRadius: 999,
+  padding: "2px 10px",
+};
+
+const codeBadge: React.CSSProperties = {
+  display: "inline-block",
+  fontSize: 12,
+  fontWeight: 700,
+  color: "var(--accent)",
+  background: "#0e1a17",
+  border: "1px solid var(--accent)",
+  borderRadius: 999,
+  padding: "2px 10px",
+};
 
 const file: React.CSSProperties = {
   background: "#0b0f1a",
