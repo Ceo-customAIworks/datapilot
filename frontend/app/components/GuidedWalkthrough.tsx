@@ -196,11 +196,14 @@ export default function GuidedWalkthrough({
   }, [active, isLobby, busy]);
 
   // Steps unlock after the proof has played plus time to read it.
+  // stepIdx is a dep on purpose: proofDone can already be true when a step
+  // mounts (carried over from the previous ready step and swallowed by
+  // batching), which would leave this effect asleep forever. Re-arm per step.
   useEffect(() => {
     if (!active || isLobby || finished || busy || !proofDone) return;
     const t = window.setTimeout(() => setReady(true), 1600);
     return () => window.clearTimeout(t);
-  }, [active, isLobby, finished, busy, proofDone]);
+  }, [active, isLobby, finished, busy, proofDone, stepIdx]);
 
   useEffect(() => {
     if (!active) return;
