@@ -60,6 +60,11 @@ class QueryRequest(BaseModel):
 class AskRequest(BaseModel):
     question: str
     model: str | None = None
+    # Optional browser-supplied key (BYOK): used for this question only,
+    # never stored on the server, never logged. When absent, the server's
+    # own env key is used; when neither exists, the tour runs on the
+    # offline demo and freeform questions get a 502 that says how to add one.
+    api_key: str | None = None
 
 
 def _table_name_from_filename(filename: str) -> str:
@@ -126,13 +131,30 @@ def query(req: QueryRequest) -> dict:
         raise HTTPException(400, str(e))
 
 
+@app.get("/status")
+def status() -> dict:
+    """What the UI needs to label demo mode vs live model (no secrets)."""
+    from .llm import DEFAULT_MODEL
+
+    live = has_llm_key()
+    return {
+        "status": "ok",
+        "model": DEFAULT_MODEL,
+        "llm_configured": live,
+        "demo_mode": not live,
+    }
+
+
 @app.post("/ask")
 def ask(req: AskRequest) -> dict:
     if not db.list_tables():
         raise HTTPException(400, "No tables loaded. Upload a CSV first.")
+    # A browser-supplied key wins for this question only: it is passed
+    # through to the model call, never stored, never logged.
+    user_key = (req.api_key or "").strip()
     # Keyless runners (recruiters, Codespaces) still get the tour's known
     # questions: canned generation, clearly labeled, executed live.
-    if not req.model and not has_llm_key():
+    if not req.model and not user_key and not has_llm_key():
         offline = answer_offline(req.question, db)
         if offline is not None:
             log.info("Offline demo answer (no LLM key configured)")
@@ -140,13 +162,16 @@ def ask(req: AskRequest) -> dict:
         raise HTTPException(
             502,
             "No LLM key configured — the guided tour questions work without "
-            "one, but freeform questions need a key in backend/.env "
+            "one, but freeform questions need a model key: paste one into "
+            "the UI's 'Model key (optional)' box, or set it in backend/.env "
             "(see backend/.env.example).",
         )
     try:
-        return ask_with_agent(req.question, db, model=req.model)
-    except Exception as e:
-        log.exception("Agent failed: %s", e)
+        return ask_with_agent(
+            req.question, db, model=req.model, api_key=user_key or None
+        )
+    except Exception:
+        log.exception("Agent failed")
         raise HTTPException(
             502, "Agent failed — see server logs (is the LLM key set and reachable?)"
         )

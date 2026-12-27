@@ -78,7 +78,7 @@ def test_query_opts_into_write(client):
 
 def test_ask_returns_structured_response(client, monkeypatch):
 
-    def fake(question, db, model=None, max_attempts=3):
+    def fake(question, db, model=None, max_attempts=3, api_key=None):
         return {
             "question": question,
             "sql": "SELECT 1 AS a",

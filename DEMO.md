@@ -36,8 +36,10 @@ In GitHub Codespaces, open the repo as a codespace — setup and both servers
 start automatically; open the forwarded **3000** port for the UI.
 
 Open **http://localhost:3000**. The green "backend live" pill confirms the API
-is up. No key needed: the tour runs on an embedded demo key (freeform questions
-outside the tour need an LLM key in `backend/.env` — see `backend/.env.example`).
+is up. No key needed: the tour runs keyless on the built-in demo (freeform
+questions outside the tour need a model key — paste one into the UI's
+"Model key (optional)" box, or set it in `backend/.env`; see
+`backend/.env.example`).
 
 ## 1 · Upload (10s)
 
@@ -118,6 +120,6 @@ relationship from column names and sample rows, with zero configuration.”*
 | Symptom | Fix |
 |---|---|
 | Red "backend offline" pill | Backend isn't running: `make dev` (port 8000) |
-| `/ask` returns 502 on a freeform question | No LLM key for questions outside the tour: add one to `backend/.env` (see `backend/.env.example`) |
+| `/ask` returns 502 on a freeform question | No model key for questions outside the tour: paste one into the UI's "Model key (optional)" box, or add one to `backend/.env` (see `backend/.env.example`) |
 | Port 8000 busy | `lsof -ti :8000 \| xargs kill -9`, then `make dev` |
 | Port 3000 busy (e.g. Open WebUI) | Run the UI on another port: `PORT=3001 npm run dev` → http://localhost:3001 (backend CORS already allows :3001) |

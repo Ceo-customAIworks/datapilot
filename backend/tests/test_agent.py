@@ -20,8 +20,9 @@ class FakeLLM:
         self.responses = list(responses)
         self.calls = []
 
-    def __call__(self, system, user, model=None, temperature=0.0, timeout=None):
-        self.calls.append((system, user, model))
+    def __call__(self, system, user, model=None, temperature=0.0, timeout=None,
+                 api_key=None):
+        self.calls.append((system, user, model, api_key))
         return self.responses.pop(0)
 
 
@@ -108,7 +109,7 @@ def test_agent_empty_sql_retried(tmp_path, monkeypatch):
 
 
 def test_agent_llm_down(tmp_path, monkeypatch):
-    def boom(system, user, model=None, temperature=0.0, timeout=None):
+    def boom(system, user, model=None, temperature=0.0, timeout=None, api_key=None):
         raise RuntimeError("down")
 
     monkeypatch.setattr("app.agent.complete", boom)

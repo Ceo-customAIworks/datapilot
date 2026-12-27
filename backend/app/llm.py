@@ -23,11 +23,18 @@ class LLMResponse:
 
 
 def complete(system: str, user: str, model: str | None = None,
-             temperature: float = 0.0, timeout: float | None = None) -> LLMResponse:
-    """Send one model request and return normalized content and usage metrics."""
+             temperature: float = 0.0, timeout: float | None = None,
+             api_key: str | None = None) -> LLMResponse:
+    """Send one model request and return normalized content and usage metrics.
+
+    api_key is a per-request browser-supplied key (BYOK): it is used for this
+    call only, never stored, and never logged. When None, LiteLLM falls back
+    to the server's environment as before.
+    """
     model = model or DEFAULT_MODEL
     timeout = timeout if timeout is not None else DEFAULT_TIMEOUT
     t0 = time.time()
+    extra: dict = {"api_key": api_key} if api_key else {}
     resp = litellm.completion(
         model=model,
         messages=[
@@ -36,6 +43,7 @@ def complete(system: str, user: str, model: str | None = None,
         ],
         temperature=temperature,
         timeout=timeout,
+        **extra,
     )
     latency_ms = int((time.time() - t0) * 1000)
     content = resp.choices[0].message.content or ""

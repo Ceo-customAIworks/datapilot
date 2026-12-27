@@ -41,8 +41,13 @@ def ask_with_agent(
     db: Database,
     model: str | None = None,
     max_attempts: int = MAX_ATTEMPTS,
+    api_key: str | None = None,
 ) -> dict[str, Any]:
-    """Generate SQL, execute it, and self-correct on failure."""
+    """Generate SQL, execute it, and self-correct on failure.
+
+    api_key is a per-request browser-supplied key: used for this question
+    only, never stored or logged.
+    """
     schema = build_schema_context(db)
     attempts: list[dict[str, Any]] = []
     last_sql = ""
@@ -67,7 +72,7 @@ def ask_with_agent(
             )
 
         try:
-            resp = complete(SYSTEM_PROMPT, user_msg, model=model)
+            resp = complete(SYSTEM_PROMPT, user_msg, model=model, api_key=api_key)
         except Exception as e:
             log.exception("LLM call failed on attempt %d", attempt)
             return {

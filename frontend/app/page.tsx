@@ -41,6 +41,16 @@ export default function Home() {
   const [file, setFile] = useState<File | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [apiKey, setApiKey] = useState(() => {
+    try {
+      return typeof window === "undefined" ? "" : localStorage.getItem("datapilot-api-key") || "";
+    } catch {
+      return "";
+    }
+  });
+  const [apiModel, setApiModel] = useState("");
+  const [serverModel, setServerModel] = useState<string | null>(null);
+  const [serverLlm, setServerLlm] = useState<boolean | null>(null);
   const [tourActive, setTourActive] = useState(false);
   const [tourIdx, setTourIdx] = useState(-1);
   const [guardMessage, setGuardMessage] = useState<string | null>(null);
@@ -55,6 +65,16 @@ export default function Home() {
       setBackendOk(true);
     } catch {
       setBackendOk(false);
+    }
+    try {
+      const s = await fetch(`${API}/status`);
+      if (s.ok) {
+        const sj = await s.json();
+        setServerLlm(!!sj.llm_configured);
+        if (typeof sj.model === "string" && sj.model) setServerModel(sj.model);
+      }
+    } catch {
+      /* mode badge is best-effort only */
     }
   }, []);
 
@@ -110,16 +130,40 @@ export default function Home() {
     }
   }
 
+  const modeLabel = apiKey.trim()
+    ? "live model · browser key"
+    : serverLlm === true
+      ? "live model · server key"
+      : serverLlm === false
+        ? "demo mode · tour runs keyless"
+        : "checking mode…";
+
+  function saveApiKey(v: string) {
+    setApiKey(v);
+    try {
+      if (v) localStorage.setItem("datapilot-api-key", v);
+      else localStorage.removeItem("datapilot-api-key");
+    } catch {
+      /* private-mode browsers: key still works for this page load */
+    }
+  }
+
   async function ask(q?: string) {
     const text = (q ?? question).trim();
     if (!text) return;
     setLoading(true);
     setResult(null);
     try {
+      const key = apiKey.trim();
+      const mdl = apiModel.trim();
       const r = await fetch(`${API}/ask`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ question: text }),
+        body: JSON.stringify({
+          question: text,
+          ...(mdl ? { model: mdl } : {}),
+          ...(key ? { api_key: key } : {}),
+        }),
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j.detail || "Ask failed");
@@ -399,6 +443,53 @@ ORDER BY avg_tip DESC;`}</pre>
               aria-label="Your question in plain English"
               style={textarea}
             />
+            <div style={keyBox}>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <strong style={{ fontSize: 13 }}>Model key (optional)</strong>
+                <span style={modeBadge}>{modeLabel}</span>
+              </div>
+              <p style={hint}>
+                No key? The guided tour runs keyless on the built-in demo. Paste one to ask
+                anything with a live model — it stays in this browser and rides along with
+                your questions only, never stored on the server.
+              </p>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <input
+                  type="password"
+                  value={apiKey}
+                  onChange={(e) => saveApiKey(e.target.value)}
+                  placeholder="sk-… / xai-…"
+                  aria-label="Optional model API key (stored only in this browser)"
+                  autoComplete="off"
+                  spellCheck={false}
+                  style={keyInput}
+                />
+                <input
+                  value={apiModel}
+                  onChange={(e) => setApiModel(e.target.value)}
+                  placeholder={serverModel ? `model (server: ${serverModel})` : "model override (optional)"}
+                  aria-label="Optional model override"
+                  autoComplete="off"
+                  spellCheck={false}
+                  style={{ ...keyInput, maxWidth: 260 }}
+                />
+                {(apiKey || apiModel) && (
+                  <button
+                    onClick={() => {
+                      saveApiKey("");
+                      setApiModel("");
+                    }}
+                    style={btnGhost}
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <p style={hint}>
+                Match the key to the model: an OpenAI key needs an OpenAI model (e.g.
+                gpt-4o-mini), an xAI key needs an xAI model (e.g. xai/grok-3-mini).
+              </p>
+            </div>
             <button onClick={() => ask()} disabled={busy || !question.trim()} style={{ ...btnPrimarySm, marginTop: 12 }}>
               {loading ? "Thinking…" : "Ask"}
             </button>
@@ -597,6 +688,35 @@ const textarea: React.CSSProperties = {
   color: "var(--text)",
   resize: "vertical",
   fontSize: 15,
+  boxSizing: "border-box",
+};
+
+const keyBox: React.CSSProperties = {
+  marginTop: 12,
+  padding: "12px 14px",
+  background: "var(--panel-2)",
+  border: "1px solid var(--border)",
+  borderRadius: 10,
+};
+
+const modeBadge: React.CSSProperties = {
+  fontSize: 12,
+  fontWeight: 700,
+  color: "var(--accent)",
+  background: "#0f1420",
+  border: "1px solid var(--border)",
+  borderRadius: 999,
+  padding: "2px 10px",
+};
+
+const keyInput: React.CSSProperties = {
+  flex: "1 1 220px",
+  padding: "8px 12px",
+  borderRadius: 10,
+  border: "1px solid #333c56",
+  background: "#0f1420",
+  color: "var(--text)",
+  fontSize: 14,
   boxSizing: "border-box",
 };
 
